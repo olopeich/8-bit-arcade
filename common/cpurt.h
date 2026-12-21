@@ -120,6 +120,10 @@ void z80_set_pages(Z80CPU *c, uint16_t start, uint16_t end_inclusive, uint8_t fl
 void rt_missing_key(Z80CPU *c, uint32_t key, uint32_t from_key);
 void rt_missing(Z80CPU *c, uint16_t pc, uint16_t from_pc);
 
+static inline void z80_inc_r(Z80CPU *c, uint8_t n) {
+    c->r = (uint8_t)((c->r & 0x80u) | ((c->r + n) & 0x7Fu));
+}
+
 /* Generic O(1) page-flagged memory helpers */
 static inline uint8_t rt_r8(Z80CPU *c, uint16_t addr) {
     uint8_t fl = c->page_flags[addr >> 8];

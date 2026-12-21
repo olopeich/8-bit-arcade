@@ -414,7 +414,7 @@ def ensure_generated_c(
         gen_c = out_dir / "z80_gen.c"
         extra_stamp = obj_dir / "extra_used.sha1"
         extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-        stamp_val = f"z80-sharded-v1|{extra_hash}"
+        stamp_val = f"z80-sharded-v2|{extra_hash}"
 
         need_gen = (
             force_harvest
@@ -443,7 +443,7 @@ def ensure_generated_c(
                 save_extra_entries_24_z80(extra_path, existing_map)
                 added_count += len(new_map)
                 extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-                stamp_val = f"z80-sharded-v1|{extra_hash}"
+                stamp_val = f"z80-sharded-v2|{extra_hash}"
                 print(
                     f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
                 )
@@ -493,13 +493,14 @@ def ensure_generated_c(
     gen_c = out_dir / "z80_gen.c"
     extra_stamp = obj_dir / "extra_used.sha1"
     extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+    stamp_val = f"z80-v2|{extra_hash}"
 
     need_gen = (
         force_harvest
         or not gen_h.exists()
         or not gen_c.exists()
         or not extra_stamp.exists()
-        or extra_stamp.read_text(encoding="utf-8").strip() != extra_hash
+        or extra_stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
     if not need_gen:
         return False, added_count
@@ -518,6 +519,7 @@ def ensure_generated_c(
             save_extra_entries(extra_path, existing_map)
             added_count += len(new_map)
             extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+            stamp_val = f"z80-v2|{extra_hash}"
             print(
                 f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
             )
@@ -527,7 +529,7 @@ def ensure_generated_c(
                 gen_h.exists()
                 and gen_c.exists()
                 and extra_stamp.exists()
-                and extra_stamp.read_text(encoding="utf-8").strip() == extra_hash
+                and extra_stamp.read_text(encoding="utf-8").strip() == stamp_val
             ):
                 return False, added_count
 
@@ -542,7 +544,7 @@ def ensure_generated_c(
     transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
     write_report(res, out_dir / "analysis_report.txt", title=spec.title)
     obj_dir.mkdir(parents=True, exist_ok=True)
-    extra_stamp.write_text(extra_hash + "\n", encoding="utf-8")
+    extra_stamp.write_text(stamp_val + "\n", encoding="utf-8")
 
     pct = (100.0 * res.covered_bytes / res.rom_size) if res.rom_size else 0.0
     print(
@@ -734,12 +736,13 @@ def ensure_sound_generated_c(
     gen_c = out_dir / "z80_sound_gen.c"
     stamp = obj_dir / "sound_extra_used.sha1"
     ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
+    stamp_val = f"z80-v2|{ehash}"
 
     need_gen = (
         not gen_h.exists()
         or not gen_c.exists()
         or not stamp.exists()
-        or stamp.read_text(encoding="utf-8").strip() != ehash
+        or stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
     if not need_gen:
         return False
@@ -756,6 +759,7 @@ def ensure_sound_generated_c(
             extra_map.update(new_map)
             save_extra_entries(snd_extra, extra_map)
             ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
+            stamp_val = f"z80-v2|{ehash}"
             print(f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'")
     extra_addrs = sorted(extra_map.keys())
     res = analyze(
@@ -768,7 +772,7 @@ def ensure_sound_generated_c(
     transpile(res, out_dir=out_dir, prefix="z80_sound_gen", func_name=fn_name)
     write_report(res, out_dir / "sound_analysis_report.txt", title=f"{spec.title} (Sound Z80)")
     obj_dir.mkdir(parents=True, exist_ok=True)
-    stamp.write_text(ehash + "\n", encoding="utf-8")
+    stamp.write_text(stamp_val + "\n", encoding="utf-8")
     pct = (100.0 * res.covered_bytes / res.rom_size) if res.rom_size else 0.0
     print(
         f"[GEN-SND] ({spec.id}) extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
@@ -791,12 +795,13 @@ def ensure_adpcm_generated_c(
     gen_c = out_dir / "z80_adpcm_gen.c"
     stamp = obj_dir / "adpcm_used.sha1"
     rhash = hashlib.sha1(adpcm_rom).hexdigest()
+    stamp_val = f"z80-v2|{rhash}"
 
     need_gen = (
         not gen_h.exists()
         or not gen_c.exists()
         or not stamp.exists()
-        or stamp.read_text(encoding="utf-8").strip() != rhash
+        or stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
     if not need_gen:
         return False
@@ -811,7 +816,7 @@ def ensure_adpcm_generated_c(
     transpile(res, out_dir=out_dir, prefix="z80_adpcm_gen", func_name=fn_name)
     write_report(res, out_dir / "adpcm_analysis_report.txt", title=f"{spec.title} (ADPCM Z80)")
     obj_dir.mkdir(parents=True, exist_ok=True)
-    stamp.write_text(rhash + "\n", encoding="utf-8")
+    stamp.write_text(stamp_val + "\n", encoding="utf-8")
     pct = (100.0 * res.covered_bytes / res.rom_size) if res.rom_size else 0.0
     print(
         f"[GEN-ADPCM] ({spec.id}) instrs={len(res.instructions)} | "

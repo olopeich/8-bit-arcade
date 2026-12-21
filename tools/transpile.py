@@ -111,26 +111,46 @@ def _read16_expr(op: Tuple[Any, ...]) -> str:
     raise ValueError(f"Unsupported 16-bit read operand: {op}")
 
 
+def _instr_m1_count(ins: Instr) -> int:
+    raw = ins.raw
+    if not raw:
+        return 1
+    i = 0
+    n = len(raw)
+    while i < n and raw[i] in (0xDD, 0xFD):
+        i += 1
+    if i < n and raw[i] in (0xCB, 0xED):
+        return (i + 2) if i == 0 else (i + 1)
+    return i + 1
+
+
 def _emit_instr_body(
     ins: Instr,
     block_cyc: int,
+    block_r: int,
     *,
     banked: bool = False,
     cur_key: int = 0,
-) -> Tuple[List[str], int, bool]:
+) -> Tuple[List[str], int, int, bool]:
     """Translate a single instruction.
 
-    Returns (c_lines, updated_block_cyc, terminated_block).
+    Returns (c_lines, updated_block_cyc, updated_block_r, terminated_block).
     When terminated_block is True, the instruction has already flushed c->cycles
-    and transferred control (or returned/dispatched).
+    and c->r and transferred control (or returned/dispatched).
     """
     op = ins.op
     a = ins.args
     lines: List[str] = []
     next_pc = (ins.pc + ins.size) & 0xFFFF
     set_prev = f"c->last_key = 0x{cur_key:06X}u;" if banked else f"prev_pc = 0x{ins.pc:04X}u;"
+    next_r = block_r + _instr_m1_count(ins)
+    r_inc = next_r & 0x7F
+    r_stmt = f"z80_inc_r(c, {r_inc}u);" if r_inc else ""
+    r_prefix = f"{r_stmt} " if r_stmt else ""
 
     def flush_and_goto_dispatch(extra_cyc: int, tgt_expr: str) -> None:
+        if r_stmt:
+            lines.append(r_stmt)
         total = block_cyc + extra_cyc
         if total:
             lines.append(f"c->cycles += {total}u;")
@@ -139,9 +159,11 @@ def _emit_instr_body(
         lines.append("goto dispatch;")
 
     if op == "NOP":
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "ILL":
+        if r_stmt:
+            lines.append(r_stmt)
         lines.append(f"c->cycles += {block_cyc + ins.cycles}u;")
         if banked:
             lines.append(f"rt_missing_key(c, 0x{cur_key:06X}u, c->last_key);")
@@ -149,143 +171,145 @@ def _emit_instr_body(
         else:
             lines.append(f"rt_missing(c, 0x{ins.pc:04X}u, prev_pc);")
             lines.append("return;")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "HALT":
         lines.append("c->halted = 1u;")
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "DI":
         lines.append("c->iff1 = 0u; c->iff2 = 0u;")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "EI":
         lines.append("c->iff1 = 1u; c->iff2 = 1u; c->ei_delay = 1u;")
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "IM":
         lines.append(f"c->im = {a[0][1]}u;")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD8":
         dst, src = a
         if src[0] == "r" and dst[0] == "r" and src[1] == dst[1]:
-            return lines, block_cyc + ins.cycles, False
+            return lines, block_cyc + ins.cycles, next_r, False
         # Evaluate source before storing in case of anything side-effecting
         lines.append(_write8_stmt(dst, _read8_expr(src)))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD16":
         dst, src = a
         lines.append(f"{_REG16_C[dst[1]]} = {_read16_expr(src)};")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD16_M_R":
         mem_op, rr = a
         lines.append(f"rt_w16(c, 0x{mem_op[1]:04X}u, {_REG16_C[rr[1]]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD16_R_M":
         rr, mem_op = a
         lines.append(f"{_REG16_C[rr[1]]} = rt_r16(c, 0x{mem_op[1]:04X}u);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "PUSH":
         rr = a[0][1]
         lines.append(f"rt_push16(c, {_REG16_C[rr]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "POP":
         rr = a[0][1]
         lines.append(f"{_REG16_C[rr]} = rt_pop16(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "EX_AF_AF":
         lines.append("z80_ex_af(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "EXX":
         lines.append("z80_exx(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "EX_DE_HL":
         lines.append("z80_ex_de_hl(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "EX_SP":
         rr = a[0][1]
         lines.append(f"z80_ex_sp(c, &{_REG16_C[rr]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD_I_A":
         lines.append("c->i = REG_A;")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD_R_A":
         lines.append("c->r = REG_A;")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, 0, False
 
     if op == "LD_A_I":
         lines.append("z80_ld_a_ir(c, c->i);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "LD_A_R":
+        if r_stmt:
+            lines.append(r_stmt)
         lines.append("z80_ld_a_ir(c, c->r);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, 0, False
 
     if op in ("ADD", "ADC", "SUB", "SBC", "AND", "XOR", "OR", "CP"):
         fn = f"z80_{op.lower()}8"
         lines.append(f"{fn}(c, {_read8_expr(a[0])});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "INC8":
         lines.extend(_rmw8_stmts(a[0], lambda v: f"z80_inc8(c, {v})"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "DEC8":
         lines.extend(_rmw8_stmts(a[0], lambda v: f"z80_dec8(c, {v})"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "INC16":
         r = _REG16_C[a[0][1]]
         lines.append(f"{r} = (uint16_t)({r} + 1u);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "DEC16":
         r = _REG16_C[a[0][1]]
         lines.append(f"{r} = (uint16_t)({r} - 1u);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "ADD16":
         dst, src = a
         d = _REG16_C[dst[1]]
         s = _REG16_C[src[1]]
         lines.append(f"{d} = z80_add16(c, {d}, {s});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "ADC16":
         lines.append(f"z80_adc16(c, {_REG16_C[a[1][1]]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "SBC16":
         lines.append(f"z80_sbc16(c, {_REG16_C[a[1][1]]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op in ("DAA", "CPL", "NEG", "SCF", "CCF", "RLCA", "RRCA", "RLA", "RRA", "RLD", "RRD"):
         lines.append(f"z80_{op.lower()}(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op in ("RLC", "RRC", "RL", "RR", "SLA", "SRA", "SLL", "SRL"):
         fn = f"z80_{op.lower()}"
         lines.extend(_rmw8_stmts(a[0], lambda v: f"{fn}(c, {v})"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op.endswith("_COPY") and op[:-5] in ("RLC", "RRC", "RL", "RR", "SLA", "SRA", "SLL", "SRL"):
         fn = f"z80_{op[:-5].lower()}"
         lines.extend(_rmw8_copy_stmts(a[0], a[1], lambda v: f"{fn}(c, {v})"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "BIT":
         b = a[0][1]
@@ -295,41 +319,41 @@ def _emit_instr_body(
         else:
             ea = _ea_expr(tgt)
             lines.append(f"{{ uint16_t _ea = {ea}; z80_bit_mem(c, {b}, rt_r8(c, _ea), (uint8_t)(_ea >> 8)); }}")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "RES":
         b = a[0][1]
         mask = (~(1 << b)) & 0xFF
         lines.extend(_rmw8_stmts(a[1], lambda v: f"(uint8_t)({v} & 0x{mask:02X}u)"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "SET":
         b = a[0][1]
         mask = (1 << b) & 0xFF
         lines.extend(_rmw8_stmts(a[1], lambda v: f"(uint8_t)({v} | 0x{mask:02X}u)"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "RES_COPY":
         b = a[0][1]
         mask = (~(1 << b)) & 0xFF
         lines.extend(_rmw8_copy_stmts(a[1], a[2], lambda v: f"(uint8_t)({v} & 0x{mask:02X}u)"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "SET_COPY":
         b = a[0][1]
         mask = (1 << b) & 0xFF
         lines.extend(_rmw8_copy_stmts(a[1], a[2], lambda v: f"(uint8_t)({v} | 0x{mask:02X}u)"))
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "IN_A_N":
         port = a[0][1]
         lines.append(f"REG_A = rt_port_r(c, (uint16_t)(((uint16_t)REG_A << 8) | 0x{port:02X}u));")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "OUT_N_A":
         port = a[0][1]
         lines.append(f"rt_port_w(c, (uint16_t)(((uint16_t)REG_A << 8) | 0x{port:02X}u), REG_A);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "IN_R_C":
         r = _REG8_C[a[0][1]]
@@ -337,127 +361,127 @@ def _emit_instr_body(
             f"{{ uint8_t _v = rt_port_r(c, REG_BC); {r} = _v; "
             f"REG_F = (uint8_t)((REG_F & FLAG_C) | (_v & (FLAG_S | FLAG_Y | FLAG_X)) | (_v == 0 ? FLAG_Z : 0) | z80_parity[_v]); }}"
         )
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "IN_F_C":
         lines.append(
             "{ uint8_t _v = rt_port_r(c, REG_BC); "
             "REG_F = (uint8_t)((REG_F & FLAG_C) | (_v & (FLAG_S | FLAG_Y | FLAG_X)) | (_v == 0 ? FLAG_Z : 0) | z80_parity[_v]); }"
         )
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "OUT_C_R":
         lines.append(f"rt_port_w(c, REG_BC, {_REG8_C[a[0][1]]});")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op == "OUT_C_0":
         lines.append("rt_port_w(c, REG_BC, 0u);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op in ("LDI", "LDD", "CPI", "CPD", "INI", "IND", "OUTI", "OUTD"):
         lines.append(f"z80_{op.lower()}(c);")
-        return lines, block_cyc + ins.cycles, False
+        return lines, block_cyc + ins.cycles, next_r, False
 
     if op in ("LDIR", "LDDR"):
         step_fn = "z80_ldi" if op == "LDIR" else "z80_ldd"
         lines.append(f"{step_fn}(c);")
-        lines.append(f"if (REG_BC != 0u) {{ c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}")
+        lines.append(f"if (REG_BC != 0u) {{ {r_prefix}c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}")
         flush_and_goto_dispatch(16, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op in ("CPIR", "CPDR"):
         step_fn = "z80_cpi" if op == "CPIR" else "z80_cpd"
         lines.append(f"{step_fn}(c);")
         lines.append(
-            f"if (REG_BC != 0u && !(REG_F & FLAG_Z)) {{ c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}"
+            f"if (REG_BC != 0u && !(REG_F & FLAG_Z)) {{ {r_prefix}c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}"
         )
         flush_and_goto_dispatch(16, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op in ("INIR", "INDR", "OTIR", "OTDR"):
         base_fn = f"z80_{op.lower()[:3]}" if op.startswith("IN") else f"z80_out{op[2].lower()}"
         lines.append(f"{base_fn}(c);")
         lines.append(
-            f"if (REG_B != 0u) {{ c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}"
+            f"if (REG_B != 0u) {{ {r_prefix}c->cycles += {block_cyc + 21}u; {set_prev} c->pc = 0x{ins.pc:04X}u; goto dispatch; }}"
         )
         flush_and_goto_dispatch(16, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "JP":
         tgt = a[0][1]
         flush_and_goto_dispatch(ins.cycles, f"0x{tgt:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "JP_IND":
         rr = _REG16_C[a[0][1]]
         flush_and_goto_dispatch(ins.cycles, rr)
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "JP_CC":
         cc = _CC_C[a[0][1]]
         tgt = a[1][1]
         lines.append(
-            f"if ({cc}) {{ c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
+            f"if ({cc}) {{ {r_prefix}c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
         )
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "DJNZ":
         tgt = a[0][1]
         lines.append("REG_B = (uint8_t)(REG_B - 1u);")
         lines.append(
-            f"if (REG_B != 0u) {{ c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
+            f"if (REG_B != 0u) {{ {r_prefix}c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
         )
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "CALL":
         tgt = a[0][1]
         lines.append(f"rt_push16(c, 0x{next_pc:04X}u);")
         flush_and_goto_dispatch(ins.cycles, f"0x{tgt:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "CALL_CC":
         cc = _CC_C[a[0][1]]
         tgt = a[1][1]
         lines.append(
-            f"if ({cc}) {{ rt_push16(c, 0x{next_pc:04X}u); c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
+            f"if ({cc}) {{ rt_push16(c, 0x{next_pc:04X}u); {r_prefix}c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = 0x{tgt:04X}u; goto dispatch; }}"
         )
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "RST":
         tgt = a[0][1]
         lines.append(f"rt_push16(c, 0x{next_pc:04X}u);")
         flush_and_goto_dispatch(ins.cycles, f"0x{tgt:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "RET":
         lines.append("{ uint16_t _ret = rt_pop16(c);")
         flush_and_goto_dispatch(ins.cycles, "_ret")
         lines.append("}")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "RETN":
         lines.append("c->iff1 = c->iff2;")
         lines.append("{ uint16_t _ret = rt_pop16(c);")
         flush_and_goto_dispatch(ins.cycles, "_ret")
         lines.append("}")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "RETI":
         lines.append("{ uint16_t _ret = rt_pop16(c);")
         flush_and_goto_dispatch(ins.cycles, "_ret")
         lines.append("}")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     if op == "RET_CC":
         cc = _CC_C[a[0][1]]
         lines.append(
-            f"if ({cc}) {{ uint16_t _ret = rt_pop16(c); c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = _ret; goto dispatch; }}"
+            f"if ({cc}) {{ uint16_t _ret = rt_pop16(c); {r_prefix}c->cycles += {block_cyc + ins.cycles_taken}u; {set_prev} c->pc = _ret; goto dispatch; }}"
         )
         flush_and_goto_dispatch(ins.cycles, f"0x{next_pc:04X}u")
-        return lines, 0, True
+        return lines, 0, 0, True
 
     raise NotImplementedError(f"Unhandled Z80 opcode at 0x{ins.pc:04X}: {ins.op} ({ins.mnemonic})")
 
@@ -513,6 +537,7 @@ void {func_name}(Z80CPU *c, uint64_t target_cycles);
         "        c->iff2 = c->iff1;",
         "        c->iff1 = 0u;",
         "        rt_push16(c, c->pc);",
+        "        z80_inc_r(c, 1u);",
         "        c->cycles += 11u;",
         "        prev_pc = c->pc;",
         "        c->pc = 0x0066u;",
@@ -522,6 +547,7 @@ void {func_name}(Z80CPU *c, uint64_t target_cycles);
         "        c->iff1 = 0u;",
         "        c->iff2 = 0u;",
         "        rt_push16(c, c->pc);",
+        "        z80_inc_r(c, 1u);",
         "        c->cycles += 13u;",
         "        prev_pc = c->pc;",
         "        c->pc = c->irq_vec;",
@@ -530,6 +556,7 @@ void {func_name}(Z80CPU *c, uint64_t target_cycles);
         "        c->ei_delay = 0u;",
         "    }",
         "    if (c->halted) {",
+        "        z80_inc_r(c, 1u);",
         "        c->cycles += 4u;",
         "        goto dispatch;",
         "    }",
@@ -553,18 +580,21 @@ void {func_name}(Z80CPU *c, uint64_t target_cycles);
     for start, block_instrs in res.blocks:
         lines.append(f"L_{start:04X}:")
         block_cyc = 0
+        block_r = 0
         terminated = False
         last_ins: Instr | None = None
 
         for ins in block_instrs:
             last_ins = ins
             lines.append(f"    /* {ins.pc:04X}: {ins.mnemonic} */")
-            stmts, block_cyc, terminated = _emit_instr_body(ins, block_cyc)
+            stmts, block_cyc, block_r, terminated = _emit_instr_body(ins, block_cyc, block_r)
             for s in stmts:
                 lines.append(f"    {s}")
 
         if not terminated and last_ins is not None:
             next_pc = (last_ins.pc + last_ins.size) & 0xFFFF
+            if block_r & 0x7F:
+                lines.append(f"    z80_inc_r(c, {block_r & 0x7F}u);")
             if block_cyc:
                 lines.append(f"    c->cycles += {block_cyc}u;")
             lines.append(f"    prev_pc = 0x{last_ins.pc:04X}u;")
@@ -732,6 +762,7 @@ def transpile_z80_banked(
             "            c->iff1 = 0u;",
             "            c->last_key = Z80_DISPATCH_KEY(c);",
             "            rt_push16(c, c->pc);",
+            "            z80_inc_r(c, 1u);",
             "            c->cycles += 11u;",
             "            c->pc = 0x0066u;",
             "        } else if (c->irq_pending && c->iff1 && !c->ei_delay) {",
@@ -741,11 +772,13 @@ def transpile_z80_banked(
             "            c->iff2 = 0u;",
             "            c->last_key = Z80_DISPATCH_KEY(c);",
             "            rt_push16(c, c->pc);",
+            "            z80_inc_r(c, 1u);",
             "            c->cycles += 13u;",
             "            c->pc = c->irq_vec;",
             "        }",
             "        if (c->halted) {",
             "            c->ei_delay = 0u;",
+            "            z80_inc_r(c, 1u);",
             "            c->cycles += 4u;",
             "            continue;",
             "        }",
@@ -778,6 +811,7 @@ def transpile_z80_banked(
             cur_bank, _ = split_key(sk)
             lines.append(f"L_{sk:06X}:")
             block_cyc = 0
+            block_r = 0
             terminated = False
             last_ins: Instr | None = None
             last_key = sk
@@ -791,8 +825,8 @@ def transpile_z80_banked(
                 )
                 last_key = ik
                 lines.append(f"    /* {fmt_key(ik)}: {ins.mnemonic} */")
-                stmts, block_cyc, terminated = _emit_instr_body(
-                    ins, block_cyc, banked=True, cur_key=ik
+                stmts, block_cyc, block_r, terminated = _emit_instr_body(
+                    ins, block_cyc, block_r, banked=True, cur_key=ik
                 )
                 for s in stmts:
                     lines.append(f"    {s}")
@@ -801,6 +835,8 @@ def transpile_z80_banked(
 
             if not terminated and last_ins is not None:
                 next_pc = (last_ins.pc + last_ins.size) & 0xFFFF
+                if block_r & 0x7F:
+                    lines.append(f"    z80_inc_r(c, {block_r & 0x7F}u);")
                 if block_cyc:
                     lines.append(f"    c->cycles += {block_cyc}u;")
                 lines.append(f"    c->last_key = 0x{last_key:06X}u;")
@@ -839,6 +875,7 @@ def transpile_z80_banked(
         "            c->iff1 = 0u;",
         "            c->last_key = Z80_DISPATCH_KEY(c);",
         "            rt_push16(c, c->pc);",
+        "            z80_inc_r(c, 1u);",
         "            c->cycles += 11u;",
         "            c->pc = 0x0066u;",
         "        } else if (c->irq_pending && c->iff1 && !c->ei_delay) {",
@@ -848,11 +885,13 @@ def transpile_z80_banked(
         "            c->iff2 = 0u;",
         "            c->last_key = Z80_DISPATCH_KEY(c);",
         "            rt_push16(c, c->pc);",
+        "            z80_inc_r(c, 1u);",
         "            c->cycles += 13u;",
         "            c->pc = c->irq_vec;",
         "        }",
         "        if (c->halted) {",
         "            c->ei_delay = 0u;",
+        "            z80_inc_r(c, 1u);",
         "            c->cycles += 4u;",
         "            continue;",
         "        }",
