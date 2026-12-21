@@ -1,0 +1,26 @@
+# Generated code and build artifacts
+gen/
+obj/
+faltantes*.txt
+resume*.bin
+quicksave*.bin
+screenshot*.ppm
+*.ppm
+*.cfg
+cfg/
+*.exe
+*.7z.exe
+*.o
+__pycache__/
+*.pyc
+
+# ROMs and local external tools (never redistribute)
+rom/
+roms/*
+!roms/.gitkeep
+*.zip
+mame/
+mamedev/
+toolchain/
+w64devkit/
+copiar.bat

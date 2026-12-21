@@ -1,0 +1,998 @@
+"""Game registry for multi-game Z80 arcade static recompilation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, FrozenSet, List, Tuple
+
+
+@dataclass(frozen=True)
+class RomEntry:
+    name: str
+    offset: int
+    size: int
+    crc32: int
+    sha1: str
+    reload_offset: int | None = None
+    chunks: Tuple[Tuple[int, int, int], ...] | None = None
+
+
+@dataclass(frozen=True)
+class GameSpec:
+    id: str
+    title: str
+    zip_name: str
+    rom_dir: str
+    extra_entries: str
+    missing_file: str
+    state_file: str
+    exe_name: str
+    region_sizes: Dict[str, int]
+    roms: Dict[str, List[RomEntry]]
+    c_units: List[Tuple[str, List[str]]]
+    include_dirs: List[str]
+    noreturn_rst: FrozenSet[int] = field(default_factory=lambda: frozenset({0x0028}))
+    initial_seeds: Tuple[int, ...] = (0x0000, 0x0066)
+    decrypt: str | None = None
+    legacy_rom_dir: str | None = None
+    cpu: str = "z80"
+    bank_start: int = 0
+    bank_end: int = 0
+    bank_write_port: int | None = None
+    bank_write_addr: int | None = None
+    bank_layout: str | None = None
+    bank_shift: int = 0
+    bank_mask: int = 0xFF
+    sub_cpu: str | None = None
+    sub_extra_entries: str | None = None
+    sub_missing_file: str | None = None
+    sub_bank_start: int = 0
+    sub_bank_end: int = 0
+    sub_bank_write_addr: int | None = None
+    sub_bank_layout: str | None = None
+    sub_bank_shift: int = 0
+    sub_bank_mask: int = 0xFF
+    sound_cpu: str | None = None
+    sound_extra_entries: str | None = None
+    sound_noreturn_rst: FrozenSet[int] = field(default_factory=frozenset)
+    sound_initial_seeds: Tuple[int, ...] = (0x0000, 0x0038)
+    sound_rom_base: int = 0x0000
+    adpcm_cpu: str | None = None
+
+
+# Donkey Kong (US set 1, TKG-04) — MAME ROM_START( dkong )
+DKONG_SPEC = GameSpec(
+    id="dkong",
+    title="Donkey Kong (US set 1)",
+    zip_name="dkong.zip",
+    rom_dir="rom/dkong",
+    legacy_rom_dir="rom",
+    extra_entries="games/dkong/extra_entries.txt",
+    missing_file="faltantes_dkong.txt",
+    state_file="resume_dkong.bin",
+    exe_name="dkong.exe",
+    noreturn_rst=frozenset({0x0028}),
+    region_sizes={
+        "maincpu": 0x4000,   # 16 KB populated (0x0000-0x3FFF)
+        "soundcpu": 0x1800,  # 6 KB (s_3i_b reloaded at 0x0800, s_3j_b at 0x1000)
+        "gfx1": 0x1000,      # 4 KB tiles
+        "gfx2": 0x2000,      # 8 KB sprites
+        "proms": 0x0300,     # 768 B PROMs
+    },
+    roms={
+        "maincpu": [
+            RomEntry("c_5et_g.bin", 0x0000, 0x1000, 0xBA70B88B, "d76ebecfea1af098d843ee7e578e480cd658ac1a"),
+            RomEntry("c_5ct_g.bin", 0x1000, 0x1000, 0x5EC461EC, "acb11a8fbdbb3ab46068385fe465f681e3c824bd"),
+            RomEntry("c_5bt_g.bin", 0x2000, 0x1000, 0x1C97D324, "c7966261f3a1d3296927e0b6ee1c58039fc53c1f"),
+            RomEntry("c_5at_g.bin", 0x3000, 0x1000, 0xB9005AC0, "3fe3599f6fa7c496f782053ddf7bacb453d197c4"),
+        ],
+        "soundcpu": [
+            RomEntry("s_3i_b.bin", 0x0000, 0x0800, 0x45A4ED06, "144d24464c1f9f01894eb12f846952290e6e32ef", reload_offset=0x0800),
+            RomEntry("s_3j_b.bin", 0x1000, 0x0800, 0x4743FE92, "6c82b57637c0212a580591397e6a5a1718f19fd2"),
+        ],
+        "gfx1": [
+            RomEntry("v_5h_b.bin", 0x0000, 0x0800, 0x12C8C95D, "a57ff5a231c45252a63b354137c920a1379b70a3"),
+            RomEntry("v_3pt.bin",  0x0800, 0x0800, 0x15E9C5E9, "976eb1e18c74018193a35aa86cff482ebfc5cc4e"),
+        ],
+        "gfx2": [
+            RomEntry("l_4m_b.bin", 0x0000, 0x0800, 0x59F8054D, "793dba9bf5a5fe76328acdfb90815c243d2a65f1"),
+            RomEntry("l_4n_b.bin", 0x0800, 0x0800, 0x672E4714, "92e5d379f4838ac1fa44d448ce7d142dae42102f"),
+            RomEntry("l_4r_b.bin", 0x1000, 0x0800, 0xFEAA59EE, "ecf95db5a20098804fc8bd59232c66e2e0ed3db4"),
+            RomEntry("l_4s_b.bin", 0x1800, 0x0800, 0x20F2EF7E, "3bc482a38bf579033f50082748ee95205b0f673d"),
+        ],
+        "proms": [
+            RomEntry("c-2k.bpr", 0x0000, 0x0100, 0xE273EDE5, "b50ec9e1837c00c20fb2a4369ec7dd0358321127"),
+            RomEntry("c-2j.bpr", 0x0100, 0x0100, 0xD6412358, "f9c872da2fe8e800574ae3bf483fb3ccacc92eb3"),
+            RomEntry("v-5e.bpr", 0x0200, 0x0100, 0xB869B8F5, "c2bdccbf2654b64ea55cd589fd21323a9178a660"),
+        ],
+    },
+    c_units=[
+        ("games/dkong/hw.c",         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/dkong/i8035.c",      ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/dkong/discrete.c",   ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkong/audio.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkong/video.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkong/game_dkong.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/dkong"],
+)
+
+# Crazy Kong (Kyoei / Falcon, Crazy Climber HW) — MAME ROM_START( ckong )
+CKONG_SPEC = GameSpec(
+    id="ckong",
+    title="Crazy Kong (Kyoei / Falcon)",
+    zip_name="ckong.zip",
+    rom_dir="rom/ckong",
+    extra_entries="games/ckong/extra_entries.txt",
+    missing_file="faltantes_ckong.txt",
+    state_file="resume_ckong.bin",
+    exe_name="ckong.exe",
+    noreturn_rst=frozenset({0x0028}),
+    region_sizes={
+        "maincpu": 0x5000,   # 20 KB populated (0x0000-0x4FFF; no ROM at 0x5000)
+        "tile": 0x4000,      # 16 KB characters + sprites
+        "bigsprite": 0x1000, # 4 KB big sprite tiles
+        "proms": 0x0060,     # 96 B color PROMs
+        "samples": 0x2000,   # 8 KB 4-bit PCM samples
+    },
+    roms={
+        "maincpu": [
+            RomEntry("falcon7",  0x0000, 0x1000, 0x2171CAC3, "7b18bfe44c32fb64b675bbbe2136344522c79b09"),
+            RomEntry("falcon8",  0x1000, 0x1000, 0x88B83FF7, "4afc494cc264aaa4614da6aed02ce062d9c20850"),
+            RomEntry("falcon9",  0x2000, 0x1000, 0xCFF2AF47, "1757428cefad13855a623162101ec01c04006c94"),
+            RomEntry("falcon10", 0x3000, 0x1000, 0x6B2ECF23, "75098de72f9b2966534b5c3d4bfaf4893c22150a"),
+            RomEntry("falcon11", 0x4000, 0x1000, 0x327DCADF, "17b2d3b9e2a82b5278a01cc972cb49705d113127"),
+        ],
+        "tile": [
+            RomEntry("falcon6", 0x0000, 0x1000, 0xA8916DC8, "472520aae3837e6026f2a7577d3b2aff371a316c"),
+            RomEntry("falcon5", 0x1000, 0x1000, 0xCD3B5DDE, "2319a2be04d70989b01f4fc703756ba6e1c1f388"),
+            RomEntry("falcon4", 0x2000, 0x1000, 0xB62A0367, "8c285cbc714d7e6589bd63b3cef7c841ed1c2a4e"),
+            RomEntry("falcon3", 0x3000, 0x1000, 0x61122C5E, "978b6dbec35f3adc651fddf332db17625099a92e"),
+        ],
+        "bigsprite": [
+            RomEntry("falcon2", 0x0000, 0x0800, 0xF67C80F1, "d1fbcce1b6242f810e106ff50812636e3168ebc1"),
+            RomEntry("falcon1", 0x0800, 0x0800, 0x80EB517D, "fef4111f656c58b28e7eac5aa5b5cc7e07ccb2fd"),
+        ],
+        "proms": [
+            RomEntry("ck6v.bin", 0x0000, 0x0020, 0x751C3325, "edce2bc883996c1d72dc6c1c9f62799b162d415a"),
+            RomEntry("ck6u.bin", 0x0020, 0x0020, 0xAB1940FA, "8d98e05cbaa6f55770c12e0a9a8ed9c73cc54423"),
+            RomEntry("ck6t.bin", 0x0040, 0x0020, 0xB4E827A5, "31a5a5ad54417a474d22bb16c473415d99a2b6f1"),
+        ],
+        "samples": [
+            RomEntry("falcon13", 0x0000, 0x1000, 0x5F0BCDFB, "7f79bf6de117348f606696ed7ea1937bbf926612"),
+            RomEntry("falcon12", 0x1000, 0x1000, 0x9003FFBD, "fd016056aabc23957643f37230f03842294f795e"),
+        ],
+    },
+    c_units=[
+        ("games/ckong/ay8910.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckong/audio.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckong/hw.c",         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/ckong/video.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckong/game_ckong.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/ckong"],
+)
+
+# Crazy Kong Part II (Falcon, Crazy Climber HW) — MAME ROM_START( ckongpt2 )
+CKONGPT2_SPEC = GameSpec(
+    id="ckongpt2",
+    title="Crazy Kong Part II (Falcon)",
+    zip_name="ckongpt2.zip",
+    rom_dir="rom/ckongpt2",
+    extra_entries="games/ckongpt2/extra_entries.txt",
+    missing_file="faltantes_ckongpt2.txt",
+    state_file="resume_ckongpt2.bin",
+    exe_name="ckongpt2.exe",
+    noreturn_rst=frozenset({0x0028}),
+    region_sizes={
+        "maincpu": 0x6000,   # 24 KB populated (0x0000-0x5FFF)
+        "tile": 0x4000,      # 16 KB characters + sprites
+        "bigsprite": 0x1000, # 4 KB big sprite tiles
+        "proms": 0x0060,     # 96 B color PROMs
+        "samples": 0x2000,   # 8 KB 4-bit PCM samples
+    },
+    roms={
+        "maincpu": [
+            RomEntry("7.5d",  0x0000, 0x1000, 0xB27DF032, "57f9be139c610405e3c2fddd7093dfb1277e450e"),
+            RomEntry("8.5e",  0x1000, 0x1000, 0x5DC1AABA, "42b9e5946ffce7c156d114bde68f37c2c34853c4"),
+            RomEntry("9.5h",  0x2000, 0x1000, 0xC9054C94, "1aa08d2501ee620759fd5c111e12f6d432c25294"),
+            RomEntry("10.5k", 0x3000, 0x1000, 0x069C4797, "03be185e6914ec7f3770ce3da4eb49cdb97adc85"),
+            RomEntry("11.5l", 0x4000, 0x1000, 0xAE159192, "d467256a3a366e246243e7828ff4a45d4c146e2c"),
+            RomEntry("12.5n", 0x5000, 0x1000, 0x966BC9AB, "4434fc620169ffea1b1f227b61674e1daf79b54b"),
+        ],
+        "tile": [
+            RomEntry("6.11n", 0x0000, 0x1000, 0x2DCEDD12, "dfdcfc21bcba7c8e148ee54daae511ca78c58e70"),
+            RomEntry("5.11l", 0x1000, 0x1000, 0xFA7CBD91, "0208d2ebc59f3600005476b6987472685bc99d67"),
+            RomEntry("4.11k", 0x2000, 0x1000, 0x3375B3BD, "a00b3c31cff123aab6ac0833aabfdd663302971a"),
+            RomEntry("3.11h", 0x3000, 0x1000, 0x5655CC11, "5195e9b2a60c54280b48b32ee8248090904dbc51"),
+        ],
+        "bigsprite": [
+            RomEntry("2.11c", 0x0000, 0x0800, 0xD1352C31, "da726a63a8be830d695afeddc1717749af8c9d47"),
+            RomEntry("1.11a", 0x0800, 0x0800, 0xA7A2FDBD, "529865f8bbfbdbbf34ac39c70ef17e6d5bd0f845"),
+        ],
+        "proms": [
+            RomEntry("prom.v6", 0x0000, 0x0020, 0xB3FC1505, "5b94adde0428a26b815c7eb9b3f3716470d349c7"),
+            RomEntry("prom.u6", 0x0020, 0x0020, 0x26AADA9E, "f59645e606ea4f0dd0fc4ea47dd03f526c534941"),
+            RomEntry("prom.t6", 0x0040, 0x0020, 0x676B3166, "29b9434cd34d43ea5664e436e2a24b54f8d88aac"),
+        ],
+        "samples": [
+            RomEntry("14.5s", 0x0000, 0x1000, 0x5F0BCDFB, "7f79bf6de117348f606696ed7ea1937bbf926612"),
+            RomEntry("13.5p", 0x1000, 0x1000, 0x9003FFBD, "fd016056aabc23957643f37230f03842294f795e"),
+        ],
+    },
+    c_units=[
+        ("games/ckongpt2/ay8910.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckongpt2/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckongpt2/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/ckongpt2/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ckongpt2/game_ckongpt2.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/ckongpt2"],
+)
+
+# Donkey Kong Jr. (US set F-2) — MAME ROM_START( dkongjr )
+DKONGJR_SPEC = GameSpec(
+    id="dkongjr",
+    title="Donkey Kong Jr. (US set F-2)",
+    zip_name="dkongjr.zip",
+    rom_dir="rom/dkongjr",
+    extra_entries="games/dkongjr/extra_entries.txt",
+    missing_file="faltantes_dkongjr.txt",
+    state_file="resume_dkongjr.bin",
+    exe_name="dkongjr.exe",
+    noreturn_rst=frozenset({0x0028}),
+    region_sizes={
+        "maincpu": 0x6000,   # 24 KB populated (0x0000-0x5FFF, interleaved ROM_CONTINUE)
+        "soundcpu": 0x1000,  # 4 KB Intel 8035 program ROM
+        "gfx1": 0x2000,      # 8 KB tiles (512 8x8 2bpp, 2 banks)
+        "gfx2": 0x2000,      # 8 KB sprites (128 16x16 2bpp)
+        "proms": 0x0300,     # 768 B PROMs
+    },
+    roms={
+        "maincpu": [
+            RomEntry(
+                "djr1-c_5b_f-2.5b", 0x0000, 0x2000, 0xDEA28158,
+                "08baf84ae6f9b40a2c743fe1d8c158c74a40e95a",
+                chunks=((0x0000, 0x0000, 0x1000), (0x1000, 0x3000, 0x1000)),
+            ),
+            RomEntry(
+                "djr1-c_5c_f-2.5c", 0x2000, 0x2000, 0x6FB5FAF6,
+                "ce1cfde71a9e2a8b5896a6301d386f72869a1d2e",
+                chunks=((0x0000, 0x2000, 0x0800), (0x0800, 0x4800, 0x0800),
+                        (0x1000, 0x1000, 0x0800), (0x1800, 0x5800, 0x0800)),
+            ),
+            RomEntry(
+                "djr1-c_5e_f-2.5e", 0x4000, 0x2000, 0xD042B6A8,
+                "57ac237d273496b44220b4437118115ef11dbd9f",
+                chunks=((0x0000, 0x4000, 0x0800), (0x0800, 0x2800, 0x0800),
+                        (0x1000, 0x5000, 0x0800), (0x1800, 0x1800, 0x0800)),
+            ),
+        ],
+        "soundcpu": [
+            RomEntry("djr1-c_3h.3h", 0x0000, 0x1000, 0x715DA5F8, "f708c3fd374da65cbd9fe2e191152f5d865414a0"),
+        ],
+        "gfx1": [
+            RomEntry("djr1-v.3n", 0x0000, 0x1000, 0x8D51ACA9, "64887564b079d98e98aafa53835e398f34fe4e3f"),
+            RomEntry("djr1-v.3p", 0x1000, 0x1000, 0x4EF64BA5, "41a7a4005087951f57f62c9751d62a8c495e6bb3"),
+        ],
+        "gfx2": [
+            RomEntry("djr1-v_7c.7c", 0x0000, 0x0800, 0xDC7F4164, "07a6242e95b5c3b8dfdcd4b4950f463dba16dd77"),
+            RomEntry("djr1-v_7d.7d", 0x0800, 0x0800, 0x0CE7DCF6, "0654b77526c49f0dfa077ac4f1f69cf5cb2e2f64"),
+            RomEntry("djr1-v_7e.7e", 0x1000, 0x0800, 0x24D1FF17, "696854bf3dc5447d33b4815db357e6ce3834d867"),
+            RomEntry("djr1-v_7f.7f", 0x1800, 0x0800, 0x0F8C083F, "0b688ae9da296b2447fffa5e135fd6a56ec3e790"),
+        ],
+        "proms": [
+            RomEntry("djr1-c-2e.2e", 0x0000, 0x0100, 0x463DC7AD, "b2c9f22facc8885be2d953b056eb8dcddd4f34cb"),
+            RomEntry("djr1-c-2f.2f", 0x0100, 0x0100, 0x47BA0042, "dbec3f4b8013628c5b8f83162e5f8b1f82f6ee5f"),
+            RomEntry("djr1-v-2n.2n", 0x0200, 0x0100, 0xDBF185BF, "2697a991a4afdf079dd0b7e732f71c7618f43b70"),
+        ],
+    },
+    c_units=[
+        ("games/dkongjr/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/dkongjr/i8035.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/dkongjr/discrete.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkongjr/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkongjr/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/dkongjr/game_dkongjr.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/dkongjr"],
+)
+
+# Pengo (Japan, Sega 315-5010 encrypted Z80, rev C) — MAME ROM_START( pengoja )
+PENGO_SPEC = GameSpec(
+    id="pengo",
+    title="Pengo (Japan, 315-5010, rev C)",
+    zip_name="pengo.zip",
+    rom_dir="rom/pengo",
+    extra_entries="games/pengo/extra_entries.txt",
+    missing_file="faltantes_pengo.txt",
+    state_file="resume_pengo.bin",
+    exe_name="pengo.exe",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    decrypt="sega_315_5010",
+    region_sizes={
+        "maincpu": 0x8000, # 32 KB encrypted program ROM (Sega 315-5010)
+        "gfx1": 0x4000,    # 16 KB (2 banks of tiles + 2 banks of sprites)
+        "proms": 0x0420,   # 32 B palette + 1024 B color lookup table
+        "namco": 0x0200,   # 256 B waveform PROM + 256 B timing (unused)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("epr-1689c.ic8",  0x0000, 0x1000, 0xF37066A8, "0930de17a763a527057f60783a92662b09554426"),
+            RomEntry("epr-1690b.ic7",  0x1000, 0x1000, 0xBAF48143, "4c97529e61eeca5d94938b1dfbeac41bf8cbaf7d"),
+            RomEntry("epr-1691b.ic15", 0x2000, 0x1000, 0xADF0EBA0, "c8949fbdbfe5023ee17a789ef60205e834a76c81"),
+            RomEntry("epr-1692b.ic14", 0x3000, 0x1000, 0xA086D60F, "7079769d14dfe3873ffe29623ba0a93413706c6d"),
+            RomEntry("epr-1693b.ic21", 0x4000, 0x1000, 0xB72084EC, "c0508951c2ad8dc31481be8b3bfee2063e3fb0d7"),
+            RomEntry("epr-1694b.ic20", 0x5000, 0x1000, 0x94194A89, "7b47aec61593efd758e2a031f72a854bb0ba8af1"),
+            RomEntry("epr-5118b.ic32", 0x6000, 0x1000, 0xAF7B12C4, "207ed466546f40ca60a38031b83aef61446902e2"),
+            RomEntry("epr-5119c.ic31", 0x7000, 0x1000, 0x933950FE, "fec7236b3dee2ea6e39c68440a6d2d9e3f72675a"),
+        ],
+        "gfx1": [
+            RomEntry(
+                "epr-1640.ic92", 0x0000, 0x2000, 0xD7EEC6CD,
+                "e542bcc28f292be9a0a29d949de726e0b55e654a",
+                chunks=((0x0000, 0x0000, 0x1000), (0x1000, 0x2000, 0x1000)),
+            ),
+            RomEntry(
+                "epr-1695.ic105", 0x1000, 0x2000, 0x5BFD26E9,
+                "bdec535e486b43a8f5550334beff423eeace10b2",
+                chunks=((0x0000, 0x1000, 0x1000), (0x1000, 0x3000, 0x1000)),
+            ),
+        ],
+        "proms": [
+            RomEntry("pr1633.ic78", 0x0000, 0x0020, 0x3A5844EC, "680eab0e1204c9b74adc11588461651b474021bb"),
+            RomEntry("pr1634.ic88", 0x0020, 0x0400, 0x766B139B, "3fcd66610fcaee814953a115bf5e04788923181f"),
+        ],
+        "namco": [
+            RomEntry("pr1635.ic51", 0x0000, 0x0100, 0xC29DEA27, "563c9770028fe39188e62630711589d6ed242a66"),
+            RomEntry("pr1636.ic70", 0x0100, 0x0100, 0x77245B66, "0c4d0bee858b97632411c440bea6948a74759746"),
+        ],
+    },
+    c_units=[
+        ("games/pengo/hw.c",         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/pengo/namco_wsg.c",  ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pengo/audio.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pengo/video.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pengo/game_pengo.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/pengo"],
+)
+
+# Ghosts'n Goblins (World? set 2, Capcom MC6809 + Z80 sound) — MAME ROM_START( gngb )
+GNG_SPEC = GameSpec(
+    id="gng",
+    title="Ghosts'n Goblins (World? set 2)",
+    zip_name="gng.zip",
+    rom_dir="rom/gng",
+    extra_entries="games/gng/extra_entries.txt",
+    missing_file="faltantes_gng.txt",
+    state_file="resume_gng.bin",
+    exe_name="gng.exe",
+    cpu="m6809",
+    bank_start=0x4000,
+    bank_end=0x6000,
+    bank_write_addr=0x3E00,
+    bank_layout="gng",
+    sound_cpu="z80",
+    sound_extra_entries="games/gng/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0030}),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x18000,  # gg4 (0x4000-0x7FFF), gg3 (0x8000-0xFFFF), gg5 (banks 0..3)
+        "audiocpu": 0x08000,  # gg2 (Z80 sound CPU, 32 KB)
+        "chars":    0x04000,  # gg1 (8x8 FG chars, 2bpp)
+        "tiles":    0x18000,  # gg11..gg6 (16x16 BG tiles, 3bpp)
+        "sprites":  0x20000,  # gg17..gg12 (16x16 sprites, 4bpp, ERASEFF)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("gg4.bin", 0x04000, 0x4000, 0x66606BEB, "4c640f49be93c7d2b12d4d4c56c56e74099b6c2f"),
+            RomEntry("gg3.bin", 0x08000, 0x8000, 0x9E01C65E, "a87880d87c64a6d61313c3bc69c8d49511e0f9c3"),
+            RomEntry("gg5.bin", 0x10000, 0x8000, 0xD6397B2B, "39aa3cb8c229e60ac0ac410ff61e0c09dba78501"),
+        ],
+        "audiocpu": [
+            RomEntry("gg2.bin", 0x00000, 0x8000, 0x615F5B6F, "7ef9ec5c2072e21c787a6bbf700033f50c759c1d"),
+        ],
+        "chars": [
+            RomEntry("gg1.bin", 0x00000, 0x4000, 0xECFCCF07, "0a1518e19a2e0a4cc3dde4b9568202ea911b5ece"),
+        ],
+        "tiles": [
+            RomEntry("gg11.bin", 0x00000, 0x4000, 0xDDD56FA9, "f9d77eee5e2738b7e83ba02fcc55dd480391479f"),
+            RomEntry("gg10.bin", 0x04000, 0x4000, 0x7302529D, "8434c994cc55d2586641f3b90b6b15fd65dfb67c"),
+            RomEntry("gg9.bin",  0x08000, 0x4000, 0x20035BDA, "bbb1fba0eb19471f66d29526fa8423ccb047bd63"),
+            RomEntry("gg8.bin",  0x0C000, 0x4000, 0xF12BA271, "1c42fa02cb27b35d10c3f7f036005e747f9f6b79"),
+            RomEntry("gg7.bin",  0x10000, 0x4000, 0xE525207D, "1947f159189b3a53f1251d8653b6e7c65c91fc3c"),
+            RomEntry("gg6.bin",  0x14000, 0x4000, 0x2D77E9B2, "944da1ce29a18bf0fc8deff78bceacba0bf23a07"),
+        ],
+        "sprites": [
+            RomEntry("gg17.bin", 0x00000, 0x4000, 0x93E50A8F, "42d367f57bb2fdf60a0445ac1533da99cfeaa617"),
+            RomEntry("gg16.bin", 0x04000, 0x4000, 0x06D7E5CA, "9e06012bcd82f98fad43de666ef9a75979d940ab"),
+            RomEntry("gg15.bin", 0x08000, 0x4000, 0xBC1FE02D, "e3a1421d465b87148ffa94f5673b2307f0246afe"),
+            RomEntry("gg14.bin", 0x10000, 0x4000, 0x6AAF12F9, "207a7407288182a4f3eddaea634c6a6452131182"),
+            RomEntry("gg13.bin", 0x14000, 0x4000, 0xE80C3FCA, "cb641c25bb04b970b2cbeca41adb792bbe142fb5"),
+            RomEntry("gg12.bin", 0x18000, 0x4000, 0x7780A925, "3f129ca6d695548b659955fe538584bd9ac2ff17"),
+        ],
+    },
+    c_units=[
+        ("games/gng/hw.c",       ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/gng/video.c",    ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gng/ym2203.c",   ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gng/audio.c",    ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gng/game_gng.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/gng"],
+)
+
+# Xain'd Sleena (World, Technos 1986, dual MC6809 + MC6809 sound + MC68705P5S) — MAME ROM_START( xsleena )
+XSLEENA_SPEC = GameSpec(
+    id="xsleena",
+    title="Xain'd Sleena (World)",
+    zip_name="xsleena.zip",
+    rom_dir="rom/xsleena",
+    extra_entries="games/xsleena/extra_entries.txt",
+    missing_file="faltantes_xsleena.txt",
+    state_file="resume_xsleena.bin",
+    exe_name="xsleena.exe",
+    cpu="m6809_dual",
+    bank_start=0x4000,
+    bank_end=0x8000,
+    bank_write_addr=0x3A0F,
+    bank_layout="xsleena",
+    bank_shift=3,
+    bank_mask=1,
+    sub_cpu="m6809",
+    sub_extra_entries="games/xsleena/sub_extra_entries.txt",
+    sub_missing_file="faltantes_xsleena_sub.txt",
+    sub_bank_start=0x4000,
+    sub_bank_end=0x8000,
+    sub_bank_write_addr=0x3000,
+    sub_bank_layout="xsleena",
+    sub_bank_shift=0,
+    sub_bank_mask=1,
+    sound_cpu="m6809",
+    sound_extra_entries="games/xsleena/sound_extra_entries.txt",
+    region_sizes={
+        "maincpu":  0x14000,  # p9-08.ic66 (0x8000-0xFFFF), pa-09.ic65 (banks 0..1 @ 0x4000-0x7FFF)
+        "sub":      0x14000,  # p1-0.ic29 (0x8000-0xFFFF), p0-0.ic15 (banks 0..1 @ 0x4000-0x7FFF)
+        "audiocpu": 0x10000,  # p2-0.ic49 (0x8000-0xFFFF)
+        "mcu":      0x00800,  # pz-0.113 (MC68705P5S)
+        "gfx1":     0x08000,  # pb-0.ic24 (chars)
+        "gfx2":     0x40000,  # pk..pf (bgtiles 0)
+        "gfx3":     0x40000,  # p5..p8 (bgtiles 1, sparse)
+        "gfx4":     0x40000,  # po..pj (sprites)
+        "proms":    0x00100,  # pt-0.ic59 (unused priority PROM)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("p9-08.ic66", 0x08000, 0x8000, 0x5179AE3F, "9e4e2825e56b090aa759b0da39ccb17ccd77ede2"),
+            RomEntry(
+                "pa-09.ic65", 0x04000, 0x8000, 0x10A7C800,
+                "f19201fe1414faed649b8e49416025aae44bcb6c",
+                chunks=((0x0000, 0x04000, 0x4000), (0x4000, 0x10000, 0x4000)),
+            ),
+        ],
+        "sub": [
+            RomEntry("p1-0.ic29", 0x08000, 0x8000, 0xA1A860E2, "fb2b152bfafc44608039774436ddf3b17eed979c"),
+            RomEntry(
+                "p0-0.ic15", 0x04000, 0x8000, 0x948B9757,
+                "3ea840cc47ae6a66f3e5f6a2f3e88475dcfe1840",
+                chunks=((0x0000, 0x04000, 0x4000), (0x4000, 0x10000, 0x4000)),
+            ),
+        ],
+        "audiocpu": [
+            RomEntry("p2-0.ic49", 0x08000, 0x8000, 0xA5318CB8, "35fb28c5598e39f22552bb036ae356b78422f080"),
+        ],
+        "mcu": [
+            RomEntry("pz-0.113", 0x00000, 0x0800, 0xA432A907, "4708a40e3a82dec2c5a64bc5da884a37d503cb6b"),
+        ],
+        "gfx1": [
+            RomEntry("pb-0.ic24", 0x00000, 0x8000, 0x83C00DD8, "8e9b19281039b63072270c7a63d9fb30cda570fd"),
+        ],
+        "gfx2": [
+            RomEntry("pk-0.ic136", 0x00000, 0x8000, 0x11EB4247, "5d2f1fa07b8fb1c6bebfdb02c39282d29813791b"),
+            RomEntry("pl-0.ic135", 0x08000, 0x8000, 0x422B536E, "d5985c0bd1c840cb6f0da6b177a2caaff6db5a04"),
+            RomEntry("pm-0.ic134", 0x10000, 0x8000, 0x828C1B0C, "cb9b64073b0ade3885f61545191db4c445e3066b"),
+            RomEntry("pn-0.ic133", 0x18000, 0x8000, 0xD37939E0, "301d9f6720857c64a4e070444a07a38138ddd4ef"),
+            RomEntry("pc-0.ic114", 0x20000, 0x8000, 0x8F0AA1A7, "be3fdb6204b77dba28b14c5b880d65d7c1d6a161"),
+            RomEntry("pd-0.ic113", 0x28000, 0x8000, 0x45681910, "60c3eb4bc08bf11bf09bcd27549c6427fafbb1fb"),
+            RomEntry("pe-0.ic112", 0x30000, 0x8000, 0xA8EEABC8, "e5dc31df0b223b65144af3602be5bcb2ff9eebbd"),
+            RomEntry("pf-0.ic111", 0x38000, 0x8000, 0xE59A2F27, "4643cea85f8613c36b416f46f9d1753fa9839237"),
+        ],
+        "gfx3": [
+            RomEntry("p5-0.ic44", 0x00000, 0x8000, 0x5C6C453C, "68c0028d15da8f5e53f09e3d154d18cd9f219601"),
+            RomEntry("p4-0.ic45", 0x08000, 0x8000, 0x59D87A9A, "f23cb9a9d6c6249a8a1f8e2acbc235086b008c7b"),
+            RomEntry("p3-0.ic46", 0x10000, 0x8000, 0x84884A2E, "5087010a72226e91a084a61b5089c110dba7e933"),
+            RomEntry("p6-0.ic43", 0x20000, 0x8000, 0x8D637639, "301a7893de8f1bb526f5075e2af8203b8af4b0d3"),
+            RomEntry("p7-0.ic42", 0x28000, 0x8000, 0x71EEC4E6, "3417c52a39a6fc43c51ad707168180f54153177a"),
+            RomEntry("p8-0.ic41", 0x30000, 0x8000, 0x7FC9704F, "b6f353fb7fec58f68b9e28be2aa29146ac64ffd4"),
+        ],
+        "gfx4": [
+            RomEntry("po-0.ic131", 0x00000, 0x8000, 0x252976AE, "534c9148d33e453f3541543a8c0eb4afc59c7de8"),
+            RomEntry("pp-0.ic130", 0x08000, 0x8000, 0xE6F1E8D5, "2ee0227361d1f1358f5b5964dab7e691243cd9ae"),
+            RomEntry("pq-0.ic129", 0x10000, 0x8000, 0x785381ED, "95bf4eb29830c589a9793a4138e645e5b77f0c06"),
+            RomEntry("pr-0.ic128", 0x18000, 0x8000, 0x59754E3D, "d1781dbc83965fc84492f7282d6813507ba1e81b"),
+            RomEntry("pg-0.ic109", 0x20000, 0x8000, 0x4D977F33, "30b446ddb2f32354334ea780c435f2407d128808"),
+            RomEntry("ph-0.ic108", 0x28000, 0x8000, 0x3F3B62A0, "ab7e8f0ff707771401e679b6151ad0ea85cfc792"),
+            RomEntry("pi-0.ic107", 0x30000, 0x8000, 0x76641EE3, "8fba0fa6639e7bdfb3f7be5e945a55b64411d242"),
+            RomEntry("pj-0.ic106", 0x38000, 0x8000, 0x37671F36, "1494eec4ecde9ae1f1101aa13eb301b3f3d06602"),
+        ],
+        "proms": [
+            RomEntry("pt-0.ic59", 0x00000, 0x0100, 0xFED32888, "4e9330456b20f7198c1e27ca1ae7200f25595599"),
+        ],
+    },
+    c_units=[
+        ("games/xsleena/hw.c",               ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/xsleena/video.c",            ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/xsleena/ym2203.c",           ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/xsleena/audio.c",            ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/xsleena/cpu_host_xsleena.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/xsleena/game_xsleena.c",     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/xsleena"],
+)
+
+# Green Beret (Konami GX577, 1985) — MAME ROM_START( gberet )
+GBERET_SPEC = GameSpec(
+    id="gberet",
+    title="Green Beret (Konami GX577)",
+    zip_name="gberet.zip",
+    rom_dir="rom/gberet",
+    extra_entries="games/gberet/extra_entries.txt",
+    missing_file="faltantes_gberet.txt",
+    state_file="resume_gberet.bin",
+    exe_name="gberet.exe",
+    noreturn_rst=frozenset({0x0030}),
+    initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu": 0x0C000,  # 48 KB linear Z80 program ROM (0x0000-0xBFFF)
+        "tiles":   0x04000,  # 16 KB 8x8 4bpp packed MSB tiles (512 tiles)
+        "sprites": 0x10000,  # 64 KB 16x16 4bpp 2x2 packed MSB sprites (512 sprites)
+        "proms":   0x00220,  # 32 B palette + 256 B tile LUT + 256 B sprite LUT
+    },
+    roms={
+        "maincpu": [
+            RomEntry("577l03.10c", 0x0000, 0x4000, 0xAE29E4FF, "5c66de1403c5df5b6647bb37e26070ffd33590e8"),
+            RomEntry("577l02.8c",  0x4000, 0x4000, 0x240836A5, "b76f3789f152198bf8a9a366378d664e683c6c9d"),
+            RomEntry("577l01.7c",  0x8000, 0x4000, 0x41FA3E1F, "90d1463e16b0f52c01078be044ce3672d4acebff"),
+        ],
+        "tiles": [
+            RomEntry("577l07.3f",  0x0000, 0x4000, 0x4DA7BD1B, "54adba9ae086852902d78ab36039498aae50d7a9"),
+        ],
+        "sprites": [
+            RomEntry("577l06.5e",  0x0000, 0x4000, 0x0F1CB0CA, "094004e70c05df8cd486d0854c258fa766e2925d"),
+            RomEntry("577l05.4e",  0x4000, 0x4000, 0x523A8B66, "5f2bcf2b702fe05f8a022b6284cb2d0a5b5f222f"),
+            RomEntry("577l08.4f",  0x8000, 0x4000, 0x883933A4, "b565842edf09feeb2c4ac44ad58331757586b6aa"),
+            RomEntry("577l04.3e",  0xC000, 0x4000, 0xCCECDA4C, "cac053cab68cb420edd408ce032143db7abc29f5"),
+        ],
+        "proms": [
+            RomEntry("577h09.2f",  0x0000, 0x0020, 0xC15E7C80, "c0e8a01e63ed8cf20b33456b68890313b387ad23"),
+            RomEntry("577h11.6f",  0x0020, 0x0100, 0x2A1A992B, "77cff7c9c8433f999a87776021935864cf9dccb4"),
+            RomEntry("577h10.5f",  0x0120, 0x0100, 0xE9DE1E53, "406b8dfe54e6176082005cc5545e79c098672547"),
+        ],
+    },
+    c_units=[
+        ("games/gberet/sn76489.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gberet/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gberet/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/gberet/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gberet/game_gberet.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/gberet"],
+)
+
+# Commando (World, Capcom 85605, 1985) — MAME ROM_START( commando )
+COMMANDO_SPEC = GameSpec(
+    id="commando",
+    title="Commando (World, Capcom 1985)",
+    zip_name="commando.zip",
+    rom_dir="rom/commando",
+    extra_entries="games/commando/extra_entries.txt",
+    missing_file="faltantes_commando.txt",
+    state_file="resume_commando.bin",
+    exe_name="commando.exe",
+    cpu="z80",
+    decrypt="commando",
+    noreturn_rst=frozenset({0x0030}),
+    initial_seeds=(0x0000, 0x0008, 0x0010),
+    sound_cpu="z80",
+    sound_extra_entries="games/commando/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0030}),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x0C000, # 48 KB Z80A program ROM (opcodes bit-swapped)
+        "audiocpu": 0x04000, # 16 KB Z80A sound ROM
+        "chars":    0x04000, # 16 KB 8x8 2bpp foreground chars
+        "tiles":    0x18000, # 96 KB 16x16 3bpp background tiles
+        "sprites":  0x18000, # 96 KB 16x16 4bpp sprites
+        "irqprom":  0x00100, # 256 B interrupt timing PROM (vtb5.6l)
+        "proms":    0x00500, # RGB 4-4-4 PROMs + unused selector/timing PROMs
+    },
+    roms={
+        "maincpu": [
+            RomEntry("cm04.9m",  0x0000, 0x8000, 0x8438B694, "e154478d8f1b635355bd777370acabe49cb9d309"),
+            RomEntry("cm03.8m",  0x8000, 0x4000, 0x35486542, "531a85c9e03970ce037be84f2240c2df6f6e3ec1"),
+        ],
+        "audiocpu": [
+            RomEntry("cm02.9f",  0x0000, 0x4000, 0xF9CC4A74, "ee8dd73919c6f47f62cc6d999de9510db9f79b8f"),
+        ],
+        "chars": [
+            RomEntry("vt01.5d",  0x0000, 0x4000, 0x505726E0, "2435c87c9c9d78a6e703cf0e1f6a0288207fcd4c"),
+        ],
+        "tiles": [
+            RomEntry("vt11.5a",  0x00000, 0x4000, 0x7B2E1B48, "5d49e1d8146e4ef744445b68f35677302e875a85"),
+            RomEntry("vt12.6a",  0x04000, 0x4000, 0x81B417D3, "5ec7e3f0c8069384a5f6eb39232c228b9d7b8c0c"),
+            RomEntry("vt13.7a",  0x08000, 0x4000, 0x5612DBD2, "9e4e1a22b6cbf60607b9a81dae34482ae55f7c47"),
+            RomEntry("vt14.8a",  0x0C000, 0x4000, 0x2B2DEE36, "8792278464fa3da47176582025f6673a15a581e2"),
+            RomEntry("vt15.9a",  0x10000, 0x4000, 0xDE70BABF, "6717e23baf55f84d3143fb432140a7c3e102ac26"),
+            RomEntry("vt16.10a", 0x14000, 0x4000, 0x14178237, "f896e71c7004349c9a46155edfd9f0aaa186065d"),
+        ],
+        "sprites": [
+            RomEntry("vt05.7e",  0x00000, 0x4000, 0x79F16E3D, "04e1f03a4d6b4cc2b81bce3a290bbb95de900d35"),
+            RomEntry("vt06.8e",  0x04000, 0x4000, 0x26FEE521, "2fbfc73ee860f72a20229a01d4da9f5cc2e858d3"),
+            RomEntry("vt07.9e",  0x08000, 0x4000, 0xCA88BDFD, "548b05460bc7983cc81f15c70e87f47d10db2812"),
+            RomEntry("vt08.7h",  0x0C000, 0x4000, 0x2019C883, "883c0156ceab99f4849fe36972c4162b4ac8c216"),
+            RomEntry("vt09.8h",  0x10000, 0x4000, 0x98703982, "ba9a9b0dcadd4f52502828408c4a19b0bd518351"),
+            RomEntry("vt10.9h",  0x14000, 0x4000, 0xF069D2F8, "2c92300a9407470b34965021de882f1f7a84730c"),
+        ],
+        "irqprom": [
+            RomEntry("vtb5.6l",  0x00000, 0x0100, 0x712AC508, "5349d722ab6733afdda65f6e0a98322f0d515e86"),
+        ],
+        "proms": [
+            RomEntry("vtb1.1d",  0x00000, 0x0100, 0x3ABA15A1, "8b057f6e26155dd9e48bde182e680fce4519f600"),
+            RomEntry("vtb2.2d",  0x00100, 0x0100, 0x88865754, "ca6dddca98baf00a65b2fb70b69cf4704ef8c831"),
+            RomEntry("vtb3.3d",  0x00200, 0x0100, 0x4C14C3F6, "644ac17c7413f094ec9a15cba87bbd421b26321f"),
+            RomEntry("vtb4.1h",  0x00300, 0x0100, 0xB388C246, "038f9851699331ad887b6281a9df053dca3db8fd"),
+            RomEntry("vtb6.6e",  0x00400, 0x0100, 0x0EAF5158, "bafd4108708f66cd7b280e47152b108f3e254fc9"),
+        ],
+    },
+    c_units=[
+        ("games/commando/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/commando/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/commando/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/commando/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/commando/game_commando.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/commando"],
+)
+
+# Psychic 5 (Japan, Jaleco / NMK 1987) — MAME ROM_START( psychic5j )
+PSYCHIC5_SPEC = GameSpec(
+    id="psychic5",
+    title="Psychic 5 (Japan, Jaleco 1987)",
+    zip_name="psychic5.zip",
+    rom_dir="rom/psychic5",
+    extra_entries="games/psychic5/extra_entries.txt",
+    missing_file="faltantes_psychic5.txt",
+    state_file="resume_psychic5.bin",
+    exe_name="psychic5.exe",
+    cpu="z80",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0008, 0x0010),
+    sound_cpu="z80",
+    sound_extra_entries="games/psychic5/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x08000, # 32 KB fixed Z80 code ROM (p5d)
+        "bankrom":  0x10000, # 64 KB banked data ROM (p5e, 4 x 16 KB)
+        "audiocpu": 0x08000, # 32 KB Z80 sound ROM (p5a)
+        "gfx1":     0x20000, # 128 KB 16x16 4bpp sprites
+        "gfx2":     0x20000, # 128 KB 16x16 4bpp BG tiles
+        "gfx3":     0x08000, # 32 KB 8x8 4bpp FG chars
+        "proms":    0x00600, # my10.7l + my09.3t
+    },
+    roms={
+        "maincpu": [
+            RomEntry("p5d",     0x00000, 0x08000, 0x90259249, "ac2d8dd95f6c04b6ad726136931e37dcd537e977"),
+        ],
+        "bankrom": [
+            RomEntry("p5e",     0x00000, 0x10000, 0x72298F34, "725be2fbf5f3622f646c0fb8e6677cbddf0b1fc2"),
+        ],
+        "audiocpu": [
+            RomEntry("p5a",     0x00000, 0x08000, 0x50060ECD, "e6051fb4a1fa9429cfb6084e8a5dfe994a08280b"),
+        ],
+        "gfx1": [
+            RomEntry("p5b",     0x00000, 0x10000, 0x7E3F87D4, "b8e7fa3f96d2e3937e4cb530f105bb84d5743b43"),
+            RomEntry("p5c",     0x10000, 0x10000, 0x8710FEDB, "c7e8dc6b733e4ecce37d56fc429c00ade8736ff3"),
+        ],
+        "gfx2": [
+            RomEntry("p5g",     0x00000, 0x10000, 0xF9262F32, "bae2dc77be7024bd85f213e4da746c5903db6ea5"),
+            RomEntry("p5h",     0x10000, 0x10000, 0xC411171A, "d5893563715ba231e42b084b88f5176bb94a4da9"),
+        ],
+        "gfx3": [
+            RomEntry("p5f",     0x00000, 0x08000, 0x04D7E21C, "6046c506bdedc233e3730f90c7897e847bec8758"),
+        ],
+        "proms": [
+            RomEntry("my10.7l", 0x00000, 0x00200, 0x6A7D13C0, "2a835a4ac1acb7663d0b915d0339af9800284da6"),
+            RomEntry("my09.3t", 0x00200, 0x00400, 0x59E44236, "f53d99694fa5acd7cc51dd78e09f0d2ef730e7a4"),
+        ],
+    },
+    c_units=[
+        ("games/psychic5/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/psychic5/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/psychic5/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/psychic5/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/psychic5/game_psychic5.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/psychic5"],
+)
+
+# Kung-Fu Master (World, Irem M62 1984, Z80 + M6803 sound + 2x AY-3-8910 + 2x MSM5205) — MAME ROM_START( kungfum )
+KUNGFUM_SPEC = GameSpec(
+    id="kungfum",
+    title="Kung-Fu Master (World)",
+    zip_name="kungfum.zip",
+    rom_dir="rom/kungfum",
+    extra_entries="games/kungfum/extra_entries.txt",
+    missing_file="faltantes_kungfum.txt",
+    state_file="resume_kungfum.bin",
+    exe_name="kungfum.exe",
+    cpu="z80",
+    sound_cpu="m6803",
+    sound_extra_entries="games/kungfum/sound_extra_entries.txt",
+    sound_rom_base=0xE000,
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":         0x08000,  # a-4e-c.bin + a-4d-c.bin (32 KB flat)
+        "audiocpu":        0x10000,  # a-3e-.bin @ A000, a-3f-.bin @ C000, a-3h-.bin @ E000
+        "gfx1":            0x06000,  # characters (8x8x3 planar)
+        "gfx2":            0x18000,  # sprites (16x16x3 planar)
+        "spr_height_prom": 0x00020,  # b-5f-.bin
+        "spr_color_proms": 0x00300,  # b-1m/1n/1l
+        "chr_color_proms": 0x00300,  # g-1j/1f/1h
+        "timing":          0x00100,  # b-6f-.bin
+    },
+    roms={
+        "maincpu": [
+            RomEntry("a-4e-c.bin", 0x00000, 0x4000, 0xB6E2D083, "17e2cfe2b9d6121239803aba7132918e54ae02bf"),
+            RomEntry("a-4d-c.bin", 0x04000, 0x4000, 0x7532918E, "9d513d5a3b99cc54c4491371cd44af048ef0fb33"),
+        ],
+        "audiocpu": [
+            RomEntry("a-3e-.bin",  0x0A000, 0x2000, 0x58E87AB0, "3b03c101fec58eac13fc309a78df9a2cd44f7604"),
+            RomEntry("a-3f-.bin",  0x0C000, 0x2000, 0xC81E31EA, "f0fc58b929188c8802cd85549bdf9f4566e6a677"),
+            RomEntry("a-3h-.bin",  0x0E000, 0x2000, 0xD99FB995, "caa6acdbc3b02d248fd123be95ea6fdcb4f35b59"),
+        ],
+        "gfx1": [
+            RomEntry("g-4c-a.bin", 0x00000, 0x2000, 0x6B2CC9C8, "ba7c902d08c21a1e33f450406bfbfa35abde3b3f"),
+            RomEntry("g-4d-a.bin", 0x02000, 0x2000, 0xC648F558, "7cc085d8dc4a770d2828e39859b7b18e80148a00"),
+            RomEntry("g-4e-a.bin", 0x04000, 0x2000, 0xFBE9276E, "84181c8da79e2c92af04aef3ab5d23f70969dad8"),
+        ],
+        "gfx2": [
+            RomEntry("b-4k-.bin",  0x00000, 0x2000, 0x16FB5150, "a49faf617f948d3ccec2bc6ef97bd399f0958f65"),
+            RomEntry("b-4f-.bin",  0x02000, 0x2000, 0x67745A33, "fcc642fb1b932676c84c1a0901b989673c57c0e5"),
+            RomEntry("b-4l-.bin",  0x04000, 0x2000, 0xBD1C2261, "7155789a01801a9e1a55d4e68c94a3a3ee7d1b2e"),
+            RomEntry("b-4h-.bin",  0x06000, 0x2000, 0x8AC5ED3A, "9c88e8c82420428b43923cdee7eb4504882bec69"),
+            RomEntry("b-3n-.bin",  0x08000, 0x2000, 0x28A213AA, "0d6d668490bdf4394bc9fed2f3cdc72f2fea46f9"),
+            RomEntry("b-4n-.bin",  0x0A000, 0x2000, 0xD5228DF3, "836c4f95f873fbf07f9bec63a72c20a14651117c"),
+            RomEntry("b-4m-.bin",  0x0C000, 0x2000, 0xB16DE4F2, "512260e76c9cd21b8add771de53fbd27c2719213"),
+            RomEntry("b-3m-.bin",  0x0E000, 0x2000, 0xEBA0D66B, "028f82fc1853b86a3201b24871f41091c3e0b542"),
+            RomEntry("b-4c-.bin",  0x10000, 0x2000, 0x01298885, "d4edf5fe707c5b7231ba72b731b96120064a7ecd"),
+            RomEntry("b-4e-.bin",  0x12000, 0x2000, 0xC77B87D4, "c0f66f0130f6a290a58a3d77bba1d06f16016901"),
+            RomEntry("b-4d-.bin",  0x14000, 0x2000, 0x6A70615F, "f4683dc0a566567e95e85268612bcf0e6297d955"),
+            RomEntry("b-4a-.bin",  0x16000, 0x2000, 0x6189D626, "ce8e5e95c2684c685481e9c8d921380b20ac0460"),
+        ],
+        "spr_height_prom": [
+            RomEntry("b-5f-.bin",  0x00000, 0x0020, 0x7A601C3D, "5c5cdf51b2c9fdb2b05402d9c260208ae73fe245"),
+        ],
+        "spr_color_proms": [
+            RomEntry("b-1m-.bin",  0x00000, 0x0100, 0x76C05A9C, "1f46f436a17f8c883bdd6d9804b828a81a76f880"),
+            RomEntry("b-1n-.bin",  0x00100, 0x0100, 0x23F06B99, "6b3d6349f019aeab33838ae392bc3f3f89906326"),
+            RomEntry("b-1l-.bin",  0x00200, 0x0100, 0x35E45021, "511b94507f41b377f38184ed9a85f34949b28d26"),
+        ],
+        "chr_color_proms": [
+            RomEntry("g-1j-.bin",  0x00000, 0x0100, 0x668E6BCA, "cd5262b1310821ba7b12873e4db35f081d6b9df4"),
+            RomEntry("g-1f-.bin",  0x00100, 0x0100, 0x964B6495, "76f30a65a0ded14babad2006221aa40621fb7ea1"),
+            RomEntry("g-1h-.bin",  0x00200, 0x0100, 0x550563E1, "11edb45acba8b28a462c49956ebb1ba0a8b2ff26"),
+        ],
+        "timing": [
+            RomEntry("b-6f-.bin",  0x00000, 0x0100, 0x82C20D12, "268903f7d9be58a70d030b02bf31a2d6b5b6e249"),
+        ],
+    },
+    c_units=[
+        ("games/kungfum/ay8910.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/kungfum/msm5205.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/kungfum/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/kungfum/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/kungfum/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/kungfum/game_kungfum.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/kungfum"],
+)
+
+# Black Tiger (US, Capcom 1987) — MAME ROM_START( blktiger )
+BLKTIGER_SPEC = GameSpec(
+    id="blktiger",
+    title="Black Tiger (US, Capcom 1987)",
+    zip_name="blktiger.zip",
+    rom_dir="rom/blktiger",
+    extra_entries="games/blktiger/extra_entries.txt",
+    missing_file="faltantes_blktiger.txt",
+    state_file="resume_blktiger.bin",
+    exe_name="blktiger.exe",
+    cpu="z80",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_port=0x01,
+    bank_layout="blktiger",
+    bank_mask=0x0F,
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038, 0x0845),
+    sound_cpu="z80",
+    sound_extra_entries="games/blktiger/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0030}),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x50000,  # 32 KB fixed + 16 x 16 KB banked ROMs
+        "audiocpu": 0x08000,  # bd-06.1l (32 KB sound Z80)
+        "mcu":      0x01000,  # bd.6k (4 KB Intel D8751H)
+        "chars":    0x08000,  # bd-15.2n (2-bpp 8x8 chars)
+        "tiles":    0x40000,  # bd-11..14 (4-bpp 16x16 BG tiles)
+        "sprites":  0x40000,  # bd-07..10 (4-bpp 16x16 sprites)
+        "proms":    0x00400,  # bd01..04 (bipolar PROMs)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("bdu-01a.5e", 0x00000, 0x08000, 0xA8F98F22, "f77c0d0ebf3e52a21d2c0c5004350a408b8e6d24"),
+            RomEntry("bdu-02a.6e", 0x10000, 0x10000, 0x7BEF96E8, "6d05a73d8400dead78c561b904bf6ef8311e7b91"),
+            RomEntry("bdu-03a.8e", 0x20000, 0x10000, 0x4089E157, "7972b1c745057802d4fd66d88b0101eb3c03e701"),
+            RomEntry("bd-04.9e",   0x30000, 0x10000, 0xED6AF6EC, "bed303c51bcddf233ad0701306d557a60ce9f5a5"),
+            RomEntry("bd-05.10e",  0x40000, 0x10000, 0xAE59B72E, "6e72214b71f2f337af236c8be891a18570cb6fbb"),
+        ],
+        "audiocpu": [
+            RomEntry("bd-06.1l",   0x00000, 0x08000, 0x2CF54274, "87df100c65999ba1e9d358ffd0fe4bba23ae0efb"),
+        ],
+        "mcu": [
+            RomEntry("bd.6k",      0x00000, 0x01000, 0xAC7D14F1, "46fd6b43f10312e3e8d3c9e0c0fd616af98fdbad"),
+        ],
+        "chars": [
+            RomEntry("bd-15.2n",   0x00000, 0x08000, 0x70175D78, "2f02be2785d1824002145ea20db79821d0393929"),
+        ],
+        "tiles": [
+            RomEntry("bd-12.5b",   0x00000, 0x10000, 0xC4524993, "9aa6c58004ca1117e5ac44ba8fc51e9128b921b8"),
+            RomEntry("bd-11.4b",   0x10000, 0x10000, 0x7932C86F, "b3b1bc1e2b0db5c2eb8772f8a2c35129cc80d511"),
+            RomEntry("bd-14.9b",   0x20000, 0x10000, 0xDC49593A, "e4ef42ba9f238fd43c8217657c92896f31d3912c"),
+            RomEntry("bd-13.8b",   0x30000, 0x10000, 0x7ED7A122, "3acc6d4c9731db0609c2e26e3bd255847149ca33"),
+        ],
+        "sprites": [
+            RomEntry("bd-08.5a",   0x00000, 0x10000, 0xE2F17438, "3e5fdae07d40febedc59c7c7c4d9c6f0d72b58b5"),
+            RomEntry("bd-07.4a",   0x10000, 0x10000, 0x5FCCBD27, "33c55aa9c12b3121ca5c3b4c39a9b152b6946461"),
+            RomEntry("bd-10.9a",   0x20000, 0x10000, 0xFC33CCC6, "d492626a88565c2626f98ecb1d74535f1ad68e4c"),
+            RomEntry("bd-09.8a",   0x30000, 0x10000, 0xF449DE01, "f6b40e9eb2471b89c42ab84f4214295d284db0c3"),
+        ],
+        "proms": [
+            RomEntry("bd01.8j",    0x00000, 0x00100, 0x29B459E5, "0034734a533df3dea16b7b48e072485d7f26f850"),
+            RomEntry("bd02.9j",    0x00100, 0x00100, 0x8B741E66, "6c1fda59936a7217b05949f5c54b1f91f4b49dbe"),
+            RomEntry("bd03.11k",   0x00200, 0x00100, 0x27201C75, "c54d87f06bfe0b0908389c005014d97156e272c2"),
+            RomEntry("bd04.11l",   0x00300, 0x00100, 0xE5490B68, "40f9f92efe7dd97b49144aec02eb509834056915"),
+        ],
+    },
+    c_units=[
+        ("games/blktiger/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/blktiger/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/blktiger/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/blktiger/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/blktiger/game_blktiger.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/blktiger"],
+)
+
+# Trojan (US set 1, Capcom 1986) — MAME ROM_START( trojan ) in capcom/lwings.cpp:1602-1647
+TROJAN_SPEC = GameSpec(
+    id="trojan",
+    title="Trojan (US set 1, Capcom 1986)",
+    zip_name="trojan.zip",
+    rom_dir="rom/trojan",
+    extra_entries="games/trojan/extra_entries.txt",
+    missing_file="faltantes_trojan.txt",
+    state_file="resume_trojan.bin",
+    exe_name="trojan.exe",
+    cpu="z80",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_addr=0xF80E,
+    bank_layout="fixed32k_banks16k",
+    bank_shift=1,
+    bank_mask=0x03,
+    noreturn_rst=frozenset({0x0030}),
+    initial_seeds=(0x0000, 0x0038, 0x0066, 0x00A000),
+    sound_cpu="z80",
+    sound_extra_entries="games/trojan/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0030}),
+    sound_initial_seeds=(0x0000, 0x0038),
+    adpcm_cpu="z80",
+    region_sizes={
+        "maincpu":  0x20000,  # 32 KB fixed + 4 x 16 KB banked ROMs
+        "audiocpu": 0x08000,  # tb_02.15h (32 KB sound Z80 #1)
+        "adpcmcpu": 0x04000,  # tb_01.6d  (16 KB ADPCM Z80 #2)
+        "gfx1":     0x04000,  # tb_03.8k  (8x8 2-bpp chars)
+        "gfx2":     0x40000,  # tb_07..14 (16x16 4-bpp BG1 tiles)
+        "gfx3":     0x40000,  # tb_15..22 (16x16 4-bpp sprites)
+        "gfx4":     0x10000,  # tb_24..25 (16x16 4-bpp BG2 tiles)
+        "gfx5":     0x08000,  # tb_23.9n  (BG2 ROM tilemap)
+        "proms":    0x00200,  # tbb-2.7j, tbb-1.1e
+    },
+    roms={
+        "maincpu": [
+            RomEntry("tb_04.10n", 0x00000, 0x8000, 0xC1BBEB4E, "248ae4184d25b642b282ef44ac729c0f7952834d"),
+            RomEntry("tb_06.13n", 0x10000, 0x8000, 0xD49592EF, "b538bac3c73f35474cc6745a4e4dc3ab6217eaac"),
+            RomEntry("tb_05.12n", 0x18000, 0x8000, 0x9273B264, "ab23b16bf53b5baf106ea0cac50754aa967300cf"),
+        ],
+        "audiocpu": [
+            RomEntry("tb_02.15h", 0x00000, 0x8000, 0x21154797, "e1a3006746cc2d692ecd4369cc0a77c596abd60b"),
+        ],
+        "adpcmcpu": [
+            RomEntry("tb_01.6d",  0x00000, 0x4000, 0x1C0F91B2, "163bf6aa1936994659661653eabdc368199b0070"),
+        ],
+        "gfx1": [
+            RomEntry("tb_03.8k",  0x00000, 0x4000, 0x581A2B4C, "705b499da5d01a946f06234a4bab72a291c79034"),
+        ],
+        "gfx2": [
+            RomEntry("tb_13.6b",  0x00000, 0x8000, 0x285A052B, "8ce055c7ac9ce1560552fc7f857f60e7a5af0779"),
+            RomEntry("tb_09.6a",  0x08000, 0x8000, 0xAEB693F7, "a811ea67abdd4adfc68224257973802e2a36fc36"),
+            RomEntry("tb_12.4b",  0x10000, 0x8000, 0xDFB0FE5C, "82542692ab71b9126e6c301ed0803db58734273c"),
+            RomEntry("tb_08.4a",  0x18000, 0x8000, 0xD3A4C9D1, "3d787f6a4583b80f2d254947890f676cda17b242"),
+            RomEntry("tb_11.3b",  0x20000, 0x8000, 0x00F0F4FD, "3a862360a26ae1c3a945949d6d47f88aa4b728a4"),
+            RomEntry("tb_07.3a",  0x28000, 0x8000, 0xDFF2EE02, "4877c52f2a0e24a95bcda1d8636ea993c2c3c240"),
+            RomEntry("tb_14.8b",  0x30000, 0x8000, 0x14BFAC18, "84266140e9679912dbbb185fd3b9b497297dcb16"),
+            RomEntry("tb_10.8a",  0x38000, 0x8000, 0x71BA8A6D, "53ff6850f9f8a19c57c19ef56fd45975f0ec133e"),
+        ],
+        "gfx3": [
+            RomEntry("tb_18.7l",  0x00000, 0x8000, 0x862C4713, "a3707d950f4f5de5208e64207016ef2256eb8c5b"),
+            RomEntry("tb_16.3l",  0x08000, 0x8000, 0xD86F8CBD, "8a16130632e20ad3cae8e817da7b661c3ac60f30"),
+            RomEntry("tb_17.5l",  0x10000, 0x8000, 0x12A73B3F, "6bb54d4fdf01fd2cdd76a0b47be4d8cae8a1e19b"),
+            RomEntry("tb_15.2l",  0x18000, 0x8000, 0xBB1A2769, "9884dceb00e6d88908a1c107b83cc1711b0cf1f7"),
+            RomEntry("tb_22.7n",  0x20000, 0x8000, 0x39DAAFD4, "1e49a273f51cccec3141d540032fd9a3041a3cbd"),
+            RomEntry("tb_20.3n",  0x28000, 0x8000, 0x94615D2A, "112a299ff1bb878cf7e24c2ad337440c3df0a6d5"),
+            RomEntry("tb_21.5n",  0x30000, 0x8000, 0x66C642BD, "b57f0f8d8e21c9f94ffc0e9f9304b5ab5d4ed3fc"),
+            RomEntry("tb_19.2n",  0x38000, 0x8000, 0x81D5AB36, "31103759676a8d1badaf7bde79e7f28d69486106"),
+        ],
+        "gfx4": [
+            RomEntry("tb_25.15n", 0x00000, 0x8000, 0x6E38C6FA, "c51228d5d063dcf4361c76fa49dbe18db80c50a0"),
+            RomEntry("tb_24.13n", 0x08000, 0x8000, 0x14FC6CF2, "080a2d845cb36c637f76d8e062725bd13dd1aed0"),
+        ],
+        "gfx5": [
+            RomEntry("tb_23.9n",  0x00000, 0x8000, 0xEDA13C0E, "806f0819af8b25c2b46de3d1fd95bc9c0e883bd9"),
+        ],
+        "proms": [
+            RomEntry("tbb-2.7j",  0x00000, 0x0100, 0xD96BCC98, "99e69a624d5586e5eedacd2083fa68b36e7b5e40"),
+            RomEntry("tbb-1.1e",  0x00100, 0x0100, 0x5052FA9D, "8cd240f4795a7ae76499573c09069dba37182be2"),
+        ],
+    },
+    c_units=[
+        ("games/trojan/ym2203.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/trojan/msm5205.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/trojan/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/trojan/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/trojan/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/trojan/game_trojan.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/trojan"],
+)
+
+GAMES: Dict[str, GameSpec] = {
+    DKONG_SPEC.id: DKONG_SPEC,
+    CKONG_SPEC.id: CKONG_SPEC,
+    CKONGPT2_SPEC.id: CKONGPT2_SPEC,
+    DKONGJR_SPEC.id: DKONGJR_SPEC,
+    PENGO_SPEC.id: PENGO_SPEC,
+    GNG_SPEC.id: GNG_SPEC,
+    XSLEENA_SPEC.id: XSLEENA_SPEC,
+    GBERET_SPEC.id: GBERET_SPEC,
+    COMMANDO_SPEC.id: COMMANDO_SPEC,
+    PSYCHIC5_SPEC.id: PSYCHIC5_SPEC,
+    KUNGFUM_SPEC.id: KUNGFUM_SPEC,
+    BLKTIGER_SPEC.id: BLKTIGER_SPEC,
+    TROJAN_SPEC.id: TROJAN_SPEC,
+}
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC]
+
+
+def get_game_spec(game_id: str) -> GameSpec:
+    spec = GAMES.get(game_id.lower())
+    if spec is None:
+        valid = ", ".join(GAMES.keys())
+        raise KeyError(f"Unknown game '{game_id}'. Valid games: {valid}")
+    return spec

@@ -1,0 +1,221 @@
+"""Validated ROM loader for supported Z80 arcade games.
+
+Matches ROM entries by canonical lowercase filename first, and falls back to
+exact (size, CRC32, SHA-1) matching so both older and newer MAME ROM naming
+conventions work seamlessly.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import zipfile
+import zlib
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+from .games import DKONG_SPEC, GameSpec, RomEntry
+
+# Re-export DKONG_ROMS / REGION_SIZES for backward compatibility
+REGION_SIZES: Dict[str, int] = DKONG_SPEC.region_sizes
+DKONG_ROMS: Dict[str, List[RomEntry]] = DKONG_SPEC.roms
+
+
+class RomLoadError(RuntimeError):
+    """Raised when required ROM files are missing or fail integrity verification."""
+
+
+def _read_source_files(rom_path: Path) -> Tuple[Dict[str, bytes], str]:
+    if rom_path.is_dir():
+        files: Dict[str, bytes] = {}
+        for entry in rom_path.iterdir():
+            if entry.is_file():
+                files[entry.name.lower()] = entry.read_bytes()
+        return files, f"directory '{rom_path}'"
+    if rom_path.is_file() and rom_path.suffix.lower() == ".zip":
+        files = {}
+        with zipfile.ZipFile(rom_path, "r") as zf:
+            for info in zf.infolist():
+                if not info.is_dir():
+                    base = os.path.basename(info.filename).lower()
+                    files[base] = zf.read(info)
+        return files, f"zip archive '{rom_path}'"
+    raise RomLoadError(f"ROM source not found or unsupported: '{rom_path}'")
+
+
+def resolve_rom_files(
+    spec: GameSpec,
+    files: Dict[str, bytes],
+    src_desc: str = "source",
+    verify: bool = True,
+) -> Dict[str, bytes]:
+    """Map canonical entry names -> verified ROM bytes using name or exact hash fallback."""
+    hash_index: Dict[Tuple[int, int, str], bytes] | None = None
+    resolved: Dict[str, bytes] = {}
+    errors: List[str] = []
+
+    for region_name, entries in spec.roms.items():
+        for entry in entries:
+            data = files.get(entry.name.lower())
+            matched_by_hash = False
+
+            if data is not None:
+                if len(data) != entry.size:
+                    errors.append(
+                        f"  BAD SIZE {entry.name}: got {len(data)} bytes, expected {entry.size}"
+                    )
+                    continue
+                if verify:
+                    crc = zlib.crc32(data) & 0xFFFFFFFF
+                    sha1 = hashlib.sha1(data).hexdigest().lower()
+                    if crc != entry.crc32 or sha1 != entry.sha1.lower():
+                        # Try hash fallback in case an unrelated file shares the name
+                        data = None
+
+            if data is None:
+                if hash_index is None:
+                    hash_index = {}
+                    for raw in files.values():
+                        crc = zlib.crc32(raw) & 0xFFFFFFFF
+                        sha1 = hashlib.sha1(raw).hexdigest().lower()
+                        hash_index[(len(raw), crc, sha1)] = raw
+                key = (entry.size, entry.crc32 & 0xFFFFFFFF, entry.sha1.lower())
+                data = hash_index.get(key)
+                if data is not None:
+                    matched_by_hash = True
+
+            if data is None:
+                if entry.name.lower() in files:
+                    raw = files[entry.name.lower()]
+                    crc = zlib.crc32(raw) & 0xFFFFFFFF
+                    sha1 = hashlib.sha1(raw).hexdigest().lower()
+                    errors.append(
+                        f"  BAD HASH {entry.name}: "
+                        f"got crc={crc:08x} sha1={sha1}, "
+                        f"expected crc={entry.crc32:08x} sha1={entry.sha1}"
+                    )
+                else:
+                    errors.append(f"  MISSING  {entry.name} (region '{region_name}')")
+                continue
+
+            _ = matched_by_hash
+            resolved[entry.name] = data
+
+    if errors:
+        detail = "\n".join(errors)
+        raise RomLoadError(
+            f"{spec.title} ('{spec.id}') ROM verification failed from {src_desc}:\n{detail}"
+        )
+
+    return resolved
+
+
+_SEGA_315_5010_CONV = (
+    (0xA0, 0x80, 0xA8, 0x88), (0x28, 0xA8, 0x08, 0x88),
+    (0x28, 0xA8, 0x08, 0x88), (0xA0, 0x80, 0xA8, 0x88),
+    (0xA0, 0x80, 0x20, 0x00), (0xA0, 0x80, 0x20, 0x00),
+    (0x08, 0x28, 0x88, 0xA8), (0xA0, 0x80, 0xA8, 0x88),
+    (0x08, 0x00, 0x88, 0x80), (0x28, 0xA8, 0x08, 0x88),
+    (0xA0, 0x80, 0x20, 0x00), (0x08, 0x00, 0x88, 0x80),
+    (0xA0, 0x80, 0x20, 0x00), (0xA0, 0x80, 0x20, 0x00),
+    (0xA0, 0x80, 0x20, 0x00), (0x00, 0x08, 0x20, 0x28),
+    (0x88, 0x80, 0x08, 0x00), (0xA0, 0x80, 0x20, 0x00),
+    (0x88, 0x80, 0x08, 0x00), (0x00, 0x08, 0x20, 0x28),
+    (0x08, 0x28, 0x88, 0xA8), (0x08, 0x28, 0x88, 0xA8),
+    (0xA0, 0x80, 0xA8, 0x88), (0xA0, 0x80, 0x20, 0x00),
+    (0x08, 0x00, 0x88, 0x80), (0x88, 0x80, 0x08, 0x00),
+    (0x00, 0x08, 0x20, 0x28), (0x88, 0x80, 0x08, 0x00),
+    (0x08, 0x28, 0x88, 0xA8), (0x08, 0x28, 0x88, 0xA8),
+    (0x08, 0x00, 0x88, 0x80), (0xA0, 0x80, 0x20, 0x00),
+)
+
+
+def _decrypt_sega_315_5010(raw: bytes) -> Tuple[bytes, bytes]:
+    """Decrypt Sega 315-5010 ROM into (data_bytes, opcode_bytes) per MAME segacrpt_device.cpp."""
+    n = len(raw)
+    data = bytearray(n)
+    opcodes = bytearray(n)
+    conv = _SEGA_315_5010_CONV
+    for addr, src in enumerate(raw):
+        row = (addr & 1) + (((addr >> 4) & 1) << 1) + (((addr >> 8) & 1) << 2) + (((addr >> 12) & 1) << 3)
+        col = ((src >> 3) & 1) + (((src >> 5) & 1) << 1)
+        xorval = 0
+        if src & 0x80:
+            col = 3 - col
+            xorval = 0xA8
+        base = src & ~0xA8
+        opcodes[addr] = base | (conv[2 * row][col] ^ xorval)
+        data[addr] = base | (conv[2 * row + 1][col] ^ xorval)
+    return bytes(data), bytes(opcodes)
+
+
+def _decrypt_commando(raw: bytes) -> bytes:
+    """Decrypt Commando main CPU opcodes per MAME commando.cpp:1048-1059."""
+    opcodes = bytearray(len(raw))
+    if raw:
+        opcodes[0] = raw[0]
+    for addr in range(1, len(raw)):
+        src = raw[addr]
+        opcodes[addr] = (src & 0x11) | ((src & 0xE0) >> 4) | ((src & 0x0E) << 4)
+    return bytes(opcodes)
+
+
+def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
+    """Load and optionally verify all ROM regions for the given GameSpec."""
+    rom_path = Path(rom_dir)
+    files, src_desc = _read_source_files(rom_path)
+    resolved = resolve_rom_files(spec, files, src_desc=src_desc, verify=verify)
+
+    regions: Dict[str, bytes] = {}
+    for region_name, entries in spec.roms.items():
+        buf = bytearray(spec.region_sizes[region_name])
+        for entry in entries:
+            data = resolved[entry.name]
+            if entry.chunks:
+                for file_off, dst_off, sz in entry.chunks:
+                    buf[dst_off : dst_off + sz] = data[file_off : file_off + sz]
+            else:
+                buf[entry.offset : entry.offset + entry.size] = data
+                if entry.reload_offset is not None:
+                    buf[entry.reload_offset : entry.reload_offset + entry.size] = data
+        regions[region_name] = bytes(buf)
+
+    if spec.decrypt == "sega_315_5010" and "maincpu" in regions:
+        dec_data, dec_ops = _decrypt_sega_315_5010(regions["maincpu"])
+        regions["maincpu"] = dec_data
+        regions["maincpu_opcodes"] = dec_ops
+    elif spec.decrypt == "commando" and "maincpu" in regions:
+        regions["maincpu_opcodes"] = _decrypt_commando(regions["maincpu"])
+
+    return regions
+
+
+def extract_verified_zip(spec: GameSpec, zip_path: str | Path, extract_dir: str | Path) -> int:
+    """Validate and extract canonical ROM files from `zip_path` into `extract_dir`."""
+    zp = Path(zip_path)
+    dst = Path(extract_dir)
+    files, src_desc = _read_source_files(zp)
+    resolved = resolve_rom_files(spec, files, src_desc=src_desc, verify=True)
+
+    dst.mkdir(parents=True, exist_ok=True)
+    for canon_name, data in resolved.items():
+        (dst / canon_name).write_bytes(data)
+    return len(resolved)
+
+
+def load_dkong_roms(rom_dir: str | Path = "rom", verify: bool = True) -> Dict[str, bytes]:
+    """Compatibility wrapper to load Donkey Kong (US set 1) ROMs."""
+    return load_game_roms(DKONG_SPEC, rom_dir, verify=verify)
+
+
+if __name__ == "__main__":
+    import sys
+    from .games import get_game_spec
+
+    game_id = sys.argv[1] if len(sys.argv) > 1 else "dkong"
+    spec = get_game_spec(game_id)
+    path = sys.argv[2] if len(sys.argv) > 2 else spec.zip_name
+    regs = load_game_roms(spec, path, verify=True)
+    print(f"OK: verified {spec.title} ('{spec.id}') ROMs from '{path}'")
+    for name, data in regs.items():
+        print(f"  {name:10s}: {len(data):5d} bytes (0x{len(data):04X})")
