@@ -48,6 +48,7 @@ typedef struct {
 
     /* Scanline scheduler */
     uint32_t scanline;
+    uint64_t frame_base;
 
     /* Diagnostics */
     uint64_t main_irqs;

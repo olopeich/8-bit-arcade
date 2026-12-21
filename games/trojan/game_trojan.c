@@ -13,7 +13,7 @@
  */
 #define TROJAN_TARGET_HZ     (6000000.0 / (384.0 * 282.0))
 #define TROJAN_STATE_MAGIC   0x54535254u /* "TRST" little-endian */
-#define TROJAN_STATE_VERSION 1u
+#define TROJAN_STATE_VERSION 2u
 
 typedef struct {
     uint8_t         ram[0x3800]; /* 0xC000..0xF7FF (Work, Sprite, FG, BG1, Palette RAM) */

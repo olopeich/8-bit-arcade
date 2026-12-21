@@ -59,11 +59,12 @@ static void trojan_mem_w(Z80CPU *cpu, uint16_t addr, uint8_t val) {
         case 0xF805u: hw->bg2_image   = val; break;
         case 0xF808u: {
             /* Sprite DMA (lwings.cpp:455-470): active only during VBlank (line < 8 || line >= 248) */
-            uint32_t cur_line = (uint32_t)((cpu->cycles % TROJAN_CYCLES_PER_FRAME) / TROJAN_CYCLES_PER_LINE);
+            uint64_t rel = (cpu->cycles >= hw->frame_base) ? (cpu->cycles - hw->frame_base) : 0u;
+            uint32_t cur_line = (uint32_t)((rel / TROJAN_CYCLES_PER_LINE) % TROJAN_TOTAL_LINES);
             if (cur_line < 8u || cur_line >= 248u) {
                 memcpy(hw->spr_buf, &cpu->mem[0xDE00], sizeof(hw->spr_buf));
                 hw->spr_dma_count++;
-                cpu->cycles += 768u; /* 2 * 0x180 BUSREQ stall */
+                cpu->cycles += 384u; /* 2 * 0x180 ticks @ 6 MHz = 384 Z80 cycles @ 3 MHz */
             }
             break;
         }
@@ -144,7 +145,10 @@ void trojan_hw_attach(Z80CPU *cpu, TrojanHW *hw) {
  */
 void trojan_hw_step_frame(Z80CPU *cpu, TrojanHW *hw, uint64_t target_cycles) {
     static const uint32_t k_events[] = { 32u, 96u, 128u, 160u, 224u, 248u, 282u };
-    uint64_t frame_base = target_cycles - TROJAN_CYCLES_PER_FRAME;
+    uint64_t frame_base = (target_cycles >= TROJAN_CYCLES_PER_FRAME)
+                              ? (target_cycles - TROJAN_CYCLES_PER_FRAME)
+                              : 0u;
+    hw->frame_base = frame_base;
 
     for (size_t i = 0; i < sizeof(k_events) / sizeof(k_events[0]); i++) {
         uint32_t ev_line = k_events[i];
