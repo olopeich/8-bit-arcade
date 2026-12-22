@@ -971,6 +971,170 @@ TROJAN_SPEC = GameSpec(
     include_dirs=["common", "games/trojan"],
 )
 
+# Double Dragon (World set 1, Technos Japan 1987) — MAME ROM_START( ddragon )
+DDRAGON_SPEC = GameSpec(
+    id="ddragon",
+    title="Double Dragon (World set 1)",
+    zip_name="ddragon.zip",
+    rom_dir="rom/ddragon",
+    extra_entries="games/ddragon/extra_entries.txt",
+    missing_file="faltantes_ddragon.txt",
+    state_file="resume_ddragon.bin",
+    exe_name="ddragon.exe",
+    cpu="m6809",
+    bank_start=0x4000,
+    bank_end=0x8000,
+    bank_write_addr=0x3808,
+    bank_layout="ddragon",
+    bank_shift=5,
+    bank_mask=0x07,
+    sub_cpu="m6803",
+    sound_cpu="m6809",
+    sound_extra_entries="games/ddragon/sound_extra_entries.txt",
+    region_sizes={
+        "maincpu":  0x30000,
+        "sub":      0x04000,
+        "audiocpu": 0x10000,
+        "chars":    0x08000,
+        "sprites":  0x80000,
+        "tiles":    0x40000,
+        "adpcm1":   0x10000,
+        "adpcm2":   0x10000,
+        "proms":    0x00300,
+    },
+    roms={
+        "maincpu": [
+            RomEntry("21j-1.26",   0x08000, 0x08000, 0xAE714964, "072522b97ca4edd099c6b48d7634354dc7088c53"),
+            RomEntry("21j-2-3.25", 0x10000, 0x08000, 0x5779705E, "4b8f22225d10f5414253ce0383bbebd6f720f3af"),
+            RomEntry("21a-3.24",   0x18000, 0x08000, 0xDBF24897, "1504faaf07c541330cd43b72dc6846911dfd85a3"),
+            RomEntry("21j-4.23",   0x20000, 0x08000, 0x6C9F46FA, "df251a4aea69b2328f7a543bf085b9c35933e2c1"),
+        ],
+        "sub": [
+            RomEntry("21jm-0.ic55", 0x0000, 0x04000, 0xF5232D03, "e2a194e38633592fd6587690b3cb2669d93985c7"),
+        ],
+        "audiocpu": [
+            RomEntry("21j-0-1",     0x8000, 0x08000, 0x9EFA95BB, "da997d9cc7b9e7b2c70a4b6d30db693086a6f7d8"),
+        ],
+        "chars": [
+            RomEntry("21j-5",       0x0000, 0x08000, 0x7A8B8DB4, "8368182234f9d4d763d4714fd7567a9e31b7ebeb"),
+        ],
+        "sprites": [
+            RomEntry("21j-a", 0x00000, 0x10000, 0x574FACE3, "481fe574cb79d0159a65ff7486cbc945d50538c5"),
+            RomEntry("21j-b", 0x10000, 0x10000, 0x40507A76, "74581a4b6f48100bddf20f319903af2fe36f39fa"),
+            RomEntry("21j-c", 0x20000, 0x10000, 0xBB0BC76F, "37b2225e0593335f636c1e5fded9b21fdeab2f5a"),
+            RomEntry("21j-d", 0x30000, 0x10000, 0xCB4F231B, "9f2270f9ceedfe51c5e9a9bbb00d6f43dbc4a3ea"),
+            RomEntry("21j-e", 0x40000, 0x10000, 0xA0A0C261, "25c534d82bd237386d447d72feee8d9541a5ded4"),
+            RomEntry("21j-f", 0x50000, 0x10000, 0x6BA152F6, "a301ff809be0e1471f4ff8305b30c2fa4aa57fae"),
+            RomEntry("21j-g", 0x60000, 0x10000, 0x3220A0B6, "24a16ea509e9aff82b9ddd14935d61bb71acff84"),
+            RomEntry("21j-h", 0x70000, 0x10000, 0x65C7517D, "f177ba9c1c7cc75ff04d5591b9865ee364788f94"),
+        ],
+        "tiles": [
+            RomEntry("21j-8", 0x00000, 0x10000, 0x7C435887, "ecb76f2148fa9773426f05aac208eb3ac02747db"),
+            RomEntry("21j-9", 0x10000, 0x10000, 0xC6640AED, "f156c337f48dfe4f7e9caee9a72c7ea3d53e3098"),
+            RomEntry("21j-i", 0x20000, 0x10000, 0x5EFFB0A0, "1f21acb15dad824e831ed9a42b3fde096bb31141"),
+            RomEntry("21j-j", 0x30000, 0x10000, 0x5FB42E7C, "7953316712c56c6f8ca6bba127319e24b618b646"),
+        ],
+        "adpcm1": [
+            RomEntry("21j-6", 0x00000, 0x10000, 0x34755DE3, "57c06d6ce9497901072fa50a92b6ed0d2d4d6528"),
+        ],
+        "adpcm2": [
+            RomEntry("21j-7", 0x00000, 0x10000, 0x904DE6F8, "3623e5ea05fd7c455992b7ed87e605b87c3850aa"),
+        ],
+        "proms": [
+            RomEntry("21j-k-0.101", 0x0000, 0x0100, 0xFDB130A9, "4c4f214229b9fab2b5d69c745ec5428787b89e1f"),
+            RomEntry("21j-l-0.16",  0x0100, 0x0200, 0x46339529, "64f4c42a826d67b7cbaa8a23a45ebc4eb6248891"),
+        ],
+    },
+    c_units=[
+        ("games/ddragon/ym2151.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon/msm5205.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/ddragon/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon/game_ddragon.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/ddragon"],
+)
+
+# Double Dragon II: The Revenge (World, Technos Japan 1988) — MAME ROM_START( ddragon2 )
+DDRAGON2_SPEC = GameSpec(
+    id="ddragon2",
+    title="Double Dragon II: The Revenge (World)",
+    zip_name="ddragon2.zip",
+    rom_dir="rom/ddragon2",
+    extra_entries="games/ddragon2/extra_entries.txt",
+    missing_file="faltantes_ddragon2.txt",
+    state_file="resume_ddragon2.bin",
+    exe_name="ddragon2.exe",
+    cpu="m6809",
+    bank_start=0x4000,
+    bank_end=0x8000,
+    bank_write_addr=0x3808,
+    bank_layout="ddragon",
+    bank_shift=5,
+    bank_mask=0x07,
+    sub_cpu="z80",
+    sound_cpu="z80",
+    sound_extra_entries="games/ddragon2/sound_extra_entries.txt",
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":  0x30000,
+        "sub":      0x10000,
+        "audiocpu": 0x10000,
+        "chars":    0x10000,
+        "sprites":  0xC0000,
+        "tiles":    0x40000,
+        "oki":      0x40000,
+        "proms":    0x00300,
+    },
+    roms={
+        "maincpu": [
+            RomEntry("26a9-04.bin", 0x08000, 0x8000, 0xF2CFC649, "d3f1e0bae02472914a940222e4f600170a91736d"),
+            RomEntry("26aa-03.bin", 0x10000, 0x8000, 0x44DD5D4B, "427c4e419668b41545928cfc96435c010ecdc88b"),
+            RomEntry("26ab-0.bin",  0x18000, 0x8000, 0x49DDDDCD, "91dc53718d04718b313f23d86e241027c89d1a03"),
+            RomEntry("26ac-0e.63",  0x20000, 0x8000, 0x57ACAD2C, "938e2a78af38ecd7e9e08fb10acc1940f7585f5e"),
+        ],
+        "sub": [
+            RomEntry("26ae-0.bin",  0x00000, 0x10000, 0xEA437867, "cd910203af0565f981b9bdef51ea6e9c33ee82d3"),
+        ],
+        "audiocpu": [
+            RomEntry("26ad-0.bin",  0x00000, 0x8000, 0x75E36CD6, "f24805f4f6925b3ac508e66a6fc25c275b05f3b9"),
+        ],
+        "chars": [
+            RomEntry("26a8-0e.19",  0x00000, 0x10000, 0x4E80CD36, "dcae0709f27f32effb359f6b943f61b102749f2a"),
+        ],
+        "sprites": [
+            RomEntry("26j0-0.bin",  0x00000, 0x20000, 0xDB309C84, "ee095e4a3bc86737539784945decb1f63da47b9b"),
+            RomEntry("26j1-0.bin",  0x20000, 0x20000, 0xC3081E0C, "c4a9ae151aae21073a2c79c5ac088c72d4f3d9db"),
+            RomEntry("26af-0.bin",  0x40000, 0x20000, 0x3A615AAD, "ec90a35224a177d00327de6fd1a299df38abd790"),
+            RomEntry("26j2-0.bin",  0x60000, 0x20000, 0x589564AE, "1e6e0ef623545615e8409b6d3ba586a71e2612b6"),
+            RomEntry("26j3-0.bin",  0x80000, 0x20000, 0xDAF040D6, "ab0fd5482625dbe64f0f0b0baff5dcde05309b81"),
+            RomEntry("26a10-0.bin", 0xA0000, 0x20000, 0x6D16D889, "3bc62b3e7f4ddc3200a9cf8469239662da80c854"),
+        ],
+        "tiles": [
+            RomEntry("26j4-0.bin",  0x00000, 0x20000, 0xA8C93E76, "54d64f052971e7fa0d21c5ce12f87b0fa2b648d6"),
+            RomEntry("26j5-0.bin",  0x20000, 0x20000, 0xEE555237, "f9698f3e57f933a43e508f60667c860dee034d05"),
+        ],
+        "oki": [
+            RomEntry("26j6-0.bin",  0x00000, 0x20000, 0xA84B2A29, "9cb529e4939c16a0a42f45dd5547c76c2f86f07b"),
+            RomEntry("26j7-0.bin",  0x20000, 0x20000, 0xBC6A48D5, "04c434f8cd42a8f82a263548183569396f9b684d"),
+        ],
+        "proms": [
+            RomEntry("21j-k-0",     0x00000, 0x0100, 0xFDB130A9, "4c4f214229b9fab2b5d69c745ec5428787b89e1f"),
+            RomEntry("prom.16",     0x00100, 0x0200, 0x46339529, "64f4c42a826d67b7cbaa8a23a45ebc4eb6248891"),
+        ],
+    },
+    c_units=[
+        ("games/ddragon2/ym2151.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon2/okim6295.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon2/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon2/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/ddragon2/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ddragon2/game_ddragon2.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/ddragon2"],
+)
+
 GAMES: Dict[str, GameSpec] = {
     DKONG_SPEC.id: DKONG_SPEC,
     CKONG_SPEC.id: CKONG_SPEC,
@@ -985,9 +1149,11 @@ GAMES: Dict[str, GameSpec] = {
     KUNGFUM_SPEC.id: KUNGFUM_SPEC,
     BLKTIGER_SPEC.id: BLKTIGER_SPEC,
     TROJAN_SPEC.id: TROJAN_SPEC,
+    DDRAGON_SPEC.id: DDRAGON_SPEC,
+    DDRAGON2_SPEC.id: DDRAGON2_SPEC,
 }
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC]
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

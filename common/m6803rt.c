@@ -22,6 +22,12 @@ static void m6803_write_port1(M6803CPU *c) {
 }
 
 uint8_t m6803_r8(M6803CPU *c, uint16_t addr) {
+    if (c->ext_io_mode) {
+        if (c->ext_read) {
+            return c->ext_read(c->user, addr);
+        }
+        return c->rom ? c->rom[addr] : 0xFFu;
+    }
     if (addr < 0x0020u) {
         switch (addr) {
             case 0x0000u: return 0xFFu; /* P1 DDR write-only */
@@ -58,6 +64,12 @@ uint8_t m6803_r8(M6803CPU *c, uint16_t addr) {
 }
 
 void m6803_w8(M6803CPU *c, uint16_t addr, uint8_t val) {
+    if (c->ext_io_mode) {
+        if (c->ext_write) {
+            c->ext_write(c->user, addr, val);
+        }
+        return;
+    }
     if (addr < 0x0020u) {
         switch (addr) {
             case 0x0000u:

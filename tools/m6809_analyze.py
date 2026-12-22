@@ -208,16 +208,18 @@ def analyze_m6809(
     bank_write_addr: Optional[int] = None,
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
+    include_vectors: bool = True,
 ) -> M6809AnalysisResult:
     """Recursive-descent CFG discovery for MC6809 with optional bank switching."""
     seeds_set: Set[int] = set()
 
     # Standard MC6809 hardware & software vectors
-    for vec_addr in (0xFFFE, 0xFFF8, 0xFFF6, 0xFFFC, 0xFFFA, 0xFFF4, 0xFFF2):
-        if rom_img.is_rom_addr(vec_addr) and rom_img.is_rom_addr((vec_addr + 1) & 0xFFFF):
-            tgt = rom_img.read16(vec_addr)
-            if tgt != 0xFFFF and tgt != 0x0000 and rom_img.is_rom_addr(tgt, 0) and not rom_img.is_banked_addr(tgt):
-                seeds_set.add(tgt)
+    if include_vectors:
+        for vec_addr in (0xFFFE, 0xFFF8, 0xFFF6, 0xFFFC, 0xFFFA, 0xFFF4, 0xFFF2):
+            if rom_img.is_rom_addr(vec_addr) and rom_img.is_rom_addr((vec_addr + 1) & 0xFFFF):
+                tgt = rom_img.read16(vec_addr)
+                if tgt != 0xFFFF and tgt != 0x0000 and rom_img.is_rom_addr(tgt, 0) and not rom_img.is_banked_addr(tgt):
+                    seeds_set.add(tgt)
 
     if initial_seeds is not None:
         for k in initial_seeds:

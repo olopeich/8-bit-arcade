@@ -23,13 +23,19 @@ typedef struct {
 } M6809CpuState;
 
 static M6809CPU g_cpu;
+static const GameDriver *g_drv = NULL;
 
 static void m6809_host_reset(const GameDriver *drv, const DkongConfig *cfg, const char *missing_path) {
+    g_drv = drv;
     drv->reset_m6809(&g_cpu, cfg, missing_path);
 }
 
 static void m6809_host_run(uint64_t target_cycles) {
-    game_m6809_run(&g_cpu, target_cycles);
+    if (g_drv && g_drv->run_frame_m6809) {
+        g_drv->run_frame_m6809(&g_cpu, target_cycles);
+    } else {
+        game_m6809_run(&g_cpu, target_cycles);
+    }
 }
 
 static void m6809_host_on_vblank(const GameDriver *drv) {
@@ -92,6 +98,7 @@ static int m6809_host_load_cpu(const GameDriver *drv, const DkongConfig *cfg,
     if (cpu_size != sizeof(M6809CpuState)) {
         return 0;
     }
+    g_drv = drv;
     if (!drv->load_state_m6809(&g_cpu, cfg, missing_path, blob_src, blob_size)) {
         return 0;
     }

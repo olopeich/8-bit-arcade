@@ -22,6 +22,7 @@ typedef struct {
     uint8_t start1;
     uint8_t start2;
     uint8_t button2;
+    uint8_t button3;
 } GameInputs;
 
 typedef struct GameDriver {
@@ -77,6 +78,7 @@ typedef struct GameDriver {
     int         num_buttons;    /* 0 or 1 => 1 action button; 2 => 2 buttons */
     const char *btn1_label;
     const char *btn2_label;
+    const char *btn3_label;
     int         has_difficulty;
     int         has_overclock;
 
@@ -89,6 +91,9 @@ typedef struct GameDriver {
 
     /* Optional custom Z80 frame-stepping hook (e.g. scanline-sliced NMI/IRQ timers) */
     void (*run_frame_z80)(Z80CPU *cpu, uint64_t target_cycles);
+
+    /* Optional custom MC6809 frame-stepping hook (e.g. scanline-sliced NMI/FIRQ/sub-CPU) */
+    void (*run_frame_m6809)(M6809CPU *cpu, uint64_t target_cycles);
 } GameDriver;
 
 /* Implemented by each game module (games/<id>/game_<id>.c) */

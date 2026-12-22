@@ -58,6 +58,7 @@ static const char *const k_action_keys[DK_ACT_COUNT] = {
     "ctrl_start1",
     "ctrl_start2",
     "ctrl_button2",
+    "ctrl_button3",
 };
 
 static const char *const k_action_labels[DK_ACT_COUNT] = {
@@ -70,6 +71,7 @@ static const char *const k_action_labels[DK_ACT_COUNT] = {
     "Start 1P",
     "Start 2P",
     "Button 2",
+    "Button 3",
 };
 
 static const char *const k_action_comments[DK_ACT_COUNT] = {
@@ -82,6 +84,7 @@ static const char *const k_action_comments[DK_ACT_COUNT] = {
     "Start 1-player game",
     "Start 2-player game",
     "Secondary action (e.g. jump / button 2)",
+    "Tertiary action (e.g. kick / button 3)",
 };
 
 const char *dkong_action_key(int action) {
@@ -392,6 +395,7 @@ void dkong_config_defaults(DkongConfig *cfg) {
     set_default_bind(&cfg->actions[DK_ACT_START1], BIND_KEY, '1',      BIND_XPAD, XPAD_START);
     set_default_bind(&cfg->actions[DK_ACT_START2], BIND_KEY, '2',      BIND_NONE, 0);
     set_default_bind(&cfg->actions[DK_ACT_BTN2],   BIND_KEY, 'X',      BIND_XPAD, XPAD_B);
+    set_default_bind(&cfg->actions[DK_ACT_BTN3],   BIND_KEY, 'C',      BIND_XPAD, XPAD_X);
 }
 
 uint8_t dkong_config_dsw0(const DkongConfig *cfg) {
@@ -590,9 +594,9 @@ static void ensure_parent_dirs(const char *path) {
     }
 }
 
-int dkong_config_save_ex(const DkongConfig *cfg, const char *path, const char *title,
-                         int num_buttons, const char *btn1_label, const char *btn2_label,
-                         int has_difficulty, int has_overclock) {
+int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *title,
+                          int num_buttons, const char *btn1_label, const char *btn2_label,
+                          const char *btn3_label, int has_difficulty, int has_overclock) {
     ensure_parent_dirs(path);
     FILE *fp = fopen(path, "w");
     if (!fp) {
@@ -675,11 +679,16 @@ int dkong_config_save_ex(const DkongConfig *cfg, const char *path, const char *t
         if (a == DK_ACT_BTN2 && num_buttons < 2) {
             continue;
         }
+        if (a == DK_ACT_BTN3 && num_buttons < 3) {
+            continue;
+        }
         const char *comment = k_action_comments[a];
         if (a == DK_ACT_JUMP && btn1_label && btn1_label[0]) {
             comment = btn1_label;
         } else if (a == DK_ACT_BTN2 && btn2_label && btn2_label[0]) {
             comment = btn2_label;
+        } else if (a == DK_ACT_BTN3 && btn3_label && btn3_label[0]) {
+            comment = btn3_label;
         }
         fprintf(fp, "# %s\n", comment);
         fprintf(fp, "%s = ", k_action_keys[a]);
@@ -708,6 +717,13 @@ int dkong_config_save_ex(const DkongConfig *cfg, const char *path, const char *t
 
     fclose(fp);
     return 1;
+}
+
+int dkong_config_save_ex(const DkongConfig *cfg, const char *path, const char *title,
+                         int num_buttons, const char *btn1_label, const char *btn2_label,
+                         int has_difficulty, int has_overclock) {
+    return dkong_config_save_ex3(cfg, path, title, num_buttons, btn1_label, btn2_label, NULL,
+                                 has_difficulty, has_overclock);
 }
 
 int dkong_config_save_titled(const DkongConfig *cfg, const char *path, const char *title) {

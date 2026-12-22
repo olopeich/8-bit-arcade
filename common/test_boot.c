@@ -32,6 +32,9 @@ static void apply_scenario_inputs(const GameDriver *drv, int frame, int is_play)
             if (drv->num_buttons >= 2 && ((frame - 180) % 60) < 6) {
                 in.button2 = 1;
             }
+            if (drv->num_buttons >= 3 && ((frame - 180) % 75) < 6) {
+                in.button3 = 1;
+            }
         }
     }
 

@@ -17,6 +17,8 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 - **Kung-Fu Master** (`kungfum` — World, Irem M62 1984, Z80 main + recompiled M6803 sound, dual AY-3-8910 + dual OKI MSM5205 ADPCM, `256×256` `ROT0`, **56.34 Hz**, 28 files)
 - **Black Tiger** (`blktiger` — US, Capcom 1987, banked Z80 main + Z80 sound + Intel D8751H protection MCU table, dual YM2203 OPN, `256×224` `ROT0`, **59.64 Hz**, 20 files)
 - **Trojan** (`trojan` — US set 1, Capcom 1986, banked Z80 main + Z80 sound + Z80 ADPCM, dual YM2203 OPN + OKI MSM5205 ADPCM, `256×240` `ROT0`, **55.41 Hz**, 27 files)
+- **Double Dragon** (`ddragon` — World set 1, Technos Japan 1987, banked HD6309E/MC6809 main + recompiled HD63701Y0 sub-CPU + MC6809 sound, YM2151 OPM + dual OKI MSM5205 ADPCM, `256×240` `ROT0`, **57.44 Hz**, 23 files)
+- **Double Dragon II: The Revenge** (`ddragon2` — World, Technos Japan 1988, banked HD6309E/MC6809 main + recompiled Z80 sub-CPU + Z80 sound, YM2151 OPM + OKI MSM6295 4-channel ADPCM, `256×240` `ROT0`, **57.44 Hz**, 19 files)
 
 The generated executables run natively on Windows with hardware-accurate graphics, palette PROMs / RAM palettes, audio synthesis, a built-in MAME-style OpenGL CRT shader with VSync, gamepad support, and **zero external runtime dependencies**.
 
@@ -90,7 +92,7 @@ The codebase separates **shared multi-architecture 8-bit CPU infrastructure** (c
   - `cpurt.h / .c`, `m6809rt.h / .c`, & `m6803rt.h / .c`: exact Z80, MC6809, and M6803 (with internal RAM & Port 1/2 DDR/data registers) ALU/flag/interrupt semantics.
   - `m68705.h / .c` & `taito68705.h / .c`: clean-room Motorola **MC68705P5** MCU interpreter and standard Taito/Technos semaphore interface (`data_r`/`data_w`/`reset_w`/Port B latch control).
   - `cpu_host.h`, `cpu_host_z80.c`, `cpu_host_m6809.c`: CPU-agnostic host interface decoupling the frontend from the main CPU architecture (dual-CPU titles supply their own `CpuHost` implementation).
-  - `game_api.h`: minimal `GameDriver` vtable decoupling the frontend from hardware specifics (supporting 1- or 2-button layouts and optional difficulty DIP switches).
+  - `game_api.h`: minimal `GameDriver` vtable decoupling the frontend from hardware specifics (supporting 1-, 2-, or 3-button layouts and optional difficulty DIP switches).
   - `crt_gl.h / .c`: dynamic OpenGL 2.0 `crt-geom`-style GLSL shader (4-tap Lanczos2, gamma 2.4, beam-dilated Gaussian scanlines with 3× vertical oversampling, phosphor halation, aperture grille mask, optional barrel curvature) + GDI fallback.
   - `config.h / .c`: `.cfg` parser/writer, reserved hotkey guard, XInput & WinMM joystick support.
   - `win_main.c`: Win32 window, OpenGL VSync & display-synced audio pacing, fullscreen startup, save-state/auto-resume, and interactive control setup wizard.
@@ -108,6 +110,8 @@ The codebase separates **shared multi-architecture 8-bit CPU infrastructure** (c
   - `games/kungfum/`: standalone driver for *Kung-Fu Master* (Irem M62 Z80 @ 3.072 MHz, `64×32` 3-bpp tilemap with row-split HUD/scroll & priority categories, 1×/2×/4× height PROM-driven sprites, resistor-network PROM palettes with contrast amplification, recompiled **Motorola M6803 sound CPU** @ 894.9 kHz E-clock, **dual AY-3-8910 PSG**, and **dual OKI MSM5205** 4-bit ADPCM voice synthesizers).
   - `games/blktiger/`: standalone driver for *Black Tiger* (Capcom banked Z80 @ 6.0 MHz with 32 KB fixed + 16 × 16 KB switchable ROM banks and 2 IRQs/frame, Intel D8751H protection MCU table read from `bd.6k`, `256×224` renderer with dynamic 1024-color `xBRG_444` RAM palette, paged BG tilemaps (`8×4` / `4×8`) with split priority, buffered sprite DMA, recompiled **Z80 sound CPU** @ 3.579545 MHz, and **dual Yamaha YM2203 OPN** @ 3.579545 MHz).
   - `games/trojan/`: standalone driver for *Trojan* (Capcom banked Z80 @ 3.0 MHz with 32 KB fixed + 4 × 16 KB switchable ROM banks, scanline IRQ + masked NMI, 4-layer `256×240` renderer with 1024-color `RGBx_444` RAM palette, BG2 ROM parallax, split-priority BG1, and VBlank-gated sprite DMA, recompiled **Z80 sound CPU** @ 3.0 MHz with **dual Yamaha YM2203 OPN** @ 1.5 MHz, and recompiled **RAM-less Z80 ADPCM CPU** @ 3.0 MHz driving an **OKI MSM5205** @ 384 kHz).
+  - `games/ddragon/`: standalone driver for *Double Dragon* (Technos banked HD6309E/MC6809 @ 3.0 MHz with 32 KB fixed + 6 × 16 KB switchable ROM banks, scanline NMI/FIRQ timer, bus-gated shared RAM with lockstep recompiled **HD63701Y0 sub-CPU** @ 1.5 MHz, 3-layer `256×240` scanline renderer with 512-color `xBGR_444` RAM palette and 1×1/1×2/2×1/2×2 sprites, recompiled **MC6809 sound CPU** @ 1.5 MHz, clean-room **Yamaha YM2151 OPM** @ 3.579545 MHz, and **dual OKI MSM5205** 4-bit ADPCM @ 7.8125 kHz).
+  - `games/ddragon2/`: standalone driver for *Double Dragon II: The Revenge* (Technos banked HD6309E/MC6809 @ 3.0 MHz with 32 KB fixed + 6 × 16 KB switchable ROM banks, 6 KB work RAM, lockstep recompiled **Z80 sub-CPU** @ 4.0 MHz, 3-layer `256×240` scanline renderer with 2048 chars, 6144 13-bit sprites, and 512-color `xBGR_444` RAM palette, recompiled **Z80 sound CPU** @ 3.579545 MHz, **Yamaha YM2151 OPM** @ 3.579545 MHz, and clean-room **OKI MSM6295** 4-channel ADPCM @ 1.056 MHz).
 
 ---
 
@@ -148,12 +152,12 @@ Classic arcade boards run at slightly non-standard refresh rates (for example `5
 - **`vsync = 2` (aligned at native Hz):** Keeps exact original game speed and audio pitch while still aligning buffer swaps with the monitor refresh. Scrolling can show occasional micro-stutter on `60 Hz` displays when the game's native rate differs significantly.
 - **`vsync = 0` (off):** Disables OpenGL VSync and paces frames using software timers at the exact native refresh rate. CPU usage is slightly higher and tearing/micro-stutter may appear during fast horizontal or vertical scrolling.
 
-### Overclock (`cfg/xsleena.cfg` — `overclock`)
+### Overclock (`cfg/xsleena.cfg`, `cfg/ddragon.cfg`, `cfg/ddragon2.cfg` — `overclock`)
 
-*Xain'd Sleena* (`xsleena`) suffered from noticeable slowdown on the original arcade PCB whenever many enemies and projectiles appeared on screen at once. Its `cfg/xsleena.cfg` exposes an **`overclock`** multiplier (`1` to `4`, default `1`):
+*Xain'd Sleena* (`xsleena`), *Double Dragon* (`ddragon`), and *Double Dragon II* (`ddragon2`) suffered from noticeable slowdown on the original arcade PCBs whenever many enemies and sprites appeared on screen at once. Their `.cfg` files expose an **`overclock`** multiplier (`1` to `4`, default `1`):
 
 - **`overclock = 1`:** Original hardware CPU speed, preserving authentic arcade slowdown.
-- **`overclock = 2`–`4`:** Multiplies the main/sub MC6809E cycle budget per frame, greatly reducing or eliminating heavy slowdown during busy scenes while keeping game logic, video refresh, and audio speed unchanged.
+- **`overclock = 2`–`4`:** Multiplies the main CPU cycle budget per frame (and sub CPU on *Xain'd Sleena*), greatly reducing or eliminating heavy slowdown during busy scenes while keeping game logic, video refresh, and audio speed unchanged.
 
 ### Fixed Application Hotkeys (Non-Redefinable)
 
@@ -173,5 +177,5 @@ Classic arcade boards run at slightly non-standard refresh rates (for example `5
 ## Credits & License
 
 - Released under the **BSD 3-Clause License** — see [LICENSE](LICENSE).
-- Hardware specifications referenced from the **MAME** project (*Donkey Kong / Donkey Kong Jr.* by *Couriersud*, *Crazy Climber / Crazy Kong* by *Nicola Salmoria*, *hap*, and contributors; *Pengo* by *Nicola Salmoria* and contributors; *Ghosts'n Goblins* by *Paul Leaman* and contributors; *Xain'd Sleena* by *Carlos A. Lozano*, *Bryan McPhail*, and contributors; *Green Beret* and *Commando* by *Nicola Salmoria* and contributors; *Psychic 5* by *Jarek Parchanski*, *David Haywood*, *Luca Elia*, and contributors; *Kung-Fu Master / Irem M62* by *smf*, *David Haywood*, *Couriersud*, *Aaron Giles*, and contributors; *Black Tiger* and *Trojan / Legendary Wings* by *Paul Leaman* and contributors — BSD-3-Clause).
+- Hardware specifications referenced from the **MAME** project (*Donkey Kong / Donkey Kong Jr.* by *Couriersud*, *Crazy Climber / Crazy Kong* by *Nicola Salmoria*, *hap*, and contributors; *Pengo* by *Nicola Salmoria* and contributors; *Ghosts'n Goblins* by *Paul Leaman* and contributors; *Xain'd Sleena* by *Carlos A. Lozano*, *Bryan McPhail*, and contributors; *Green Beret* and *Commando* by *Nicola Salmoria* and contributors; *Psychic 5* by *Jarek Parchanski*, *David Haywood*, *Luca Elia*, and contributors; *Kung-Fu Master / Irem M62* by *smf*, *David Haywood*, *Couriersud*, *Aaron Giles*, and contributors; *Black Tiger* and *Trojan / Legendary Wings* by *Paul Leaman* and contributors; *Double Dragon / Double Dragon II* by *Philip Bennett*, *Carlos A. Lozano*, *Rob Rosenbrock*, *Phil Stroffolino*, *Ernesto Corvi*, *David Haywood*, *R. Belmont*, and contributors — BSD-3-Clause).
 - CRT shader design inspired by **`crt-geom`** (*cgwg*, *Themaister*, *DOLLS*).

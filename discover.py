@@ -135,8 +135,16 @@ def build_test_boot(
 
     if spec.cpu in ("m6809", "m6809_dual"):
         units: List[Tuple[Path, List[str]]] = _collect_tb_m6809_shards("m6809_gen")
+        added_cpurt = False
         if spec.sub_cpu == "m6809":
             units.extend(_collect_tb_m6809_shards("m6809_sub_gen"))
+        elif spec.sub_cpu == "m6803":
+            units.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            units.append((out_dir / "m6803_sub_gen.c", ["-std=c11", "-O1", "-w"]))
+        elif spec.sub_cpu == "z80":
+            units.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_cpurt = True
+            units.append((out_dir / "z80_sub_gen.c", ["-std=c11", "-O1", "-w"]))
         if spec.cpu == "m6809_dual":
             units.extend([
                 (Path("common/m6809rt.c"),    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
@@ -153,7 +161,9 @@ def build_test_boot(
             (Path("common/test_boot.c"),  ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ])
         if spec.sound_cpu == "z80":
-            units.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            if not added_cpurt:
+                units.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+                added_cpurt = True
             units.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
         elif spec.sound_cpu == "m6809":
             units.extend(_collect_tb_m6809_shards("m6809_sound_gen"))
@@ -248,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     scenarios = ["attract", "play"] if args.scenario == "both" else [args.scenario]
 
     t0 = time.monotonic()
+    ensure_sub_generated_c(spec, regions, out_dir, obj_dir)
     ensure_sound_generated_c(spec, regions, out_dir, obj_dir)
     ensure_adpcm_generated_c(spec, regions, out_dir, obj_dir)
     rom_img_6809 = build_m6809_rom_image(spec, main_rom) if spec.cpu in ("m6809", "m6809_dual") else None

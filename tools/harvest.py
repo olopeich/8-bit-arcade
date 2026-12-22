@@ -377,10 +377,11 @@ def harvest_m6809_entries(
             r = analyze_m6809(
                 rom_img,
                 extra_entries=[tk],
-                initial_seeds=initial_seeds,
+                initial_seeds=[tk],
                 bank_write_addr=bank_write_addr,
                 bank_shift=bank_shift,
                 bank_mask=bank_mask,
+                include_vectors=False,
             )
             clean_cache[tk] = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
         return clean_cache[tk]
@@ -443,6 +444,9 @@ def harvest_m6809_entries(
             bank_shift=bank_shift,
             bank_mask=bank_mask,
         )
+        if not res.illegal_sites:
+            for k_known in res.instructions:
+                clean_cache[k_known] = True
         key_to_blk: Dict[int, Tuple[List[Tuple[int, int, object]], int]] = {}
         code_bytes: Set[Tuple[int, int]] = set()
         for sk, blk in res.blocks:

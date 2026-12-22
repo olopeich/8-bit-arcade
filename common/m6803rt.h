@@ -43,6 +43,7 @@ struct M6803CPU {
     uint8_t  p1_data;
     uint8_t  p2_data;
     uint8_t  p2_written;
+    uint8_t  ext_io_mode; /* 0 = standard M6803 I/O + 128B RAM; 1 = delegate all R/W to ext_read/ext_write */
 
     /* Backing ROM pointer (64 KB flat image) */
     const uint8_t *rom;

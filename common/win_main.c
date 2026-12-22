@@ -252,6 +252,9 @@ static void update_inputs(void) {
     in.button2 = (g_drv->num_buttons >= 2)
                      ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_BTN2, g_keys, &g_pad)
                      : 0u;
+    in.button3 = (g_drv->num_buttons >= 3)
+                     ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_BTN3, g_keys, &g_pad)
+                     : 0u;
     g_drv->set_inputs(&in);
 }
 
@@ -524,6 +527,9 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
         if (a == DK_ACT_BTN2 && g_drv->num_buttons < 2) {
             continue;
         }
+        if (a == DK_ACT_BTN3 && g_drv->num_buttons < 3) {
+            continue;
+        }
         active_acts[active_count++] = a;
     }
 
@@ -534,6 +540,8 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
             label = g_drv->btn1_label;
         } else if (act == DK_ACT_BTN2 && g_drv->btn2_label && g_drv->btn2_label[0]) {
             label = g_drv->btn2_label;
+        } else if (act == DK_ACT_BTN3 && g_drv->btn3_label && g_drv->btn3_label[0]) {
+            label = g_drv->btn3_label;
         }
         char def_name[32];
         dkong_bind_to_name(defaults.actions[act].binds[0], def_name, (int)sizeof(def_name));
@@ -624,9 +632,9 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
     }
 
     g_wizard_active = 0;
-    if (dkong_config_save_ex(cfg, cfg_path, g_drv->title,
-                             g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
-                             g_drv->has_difficulty, g_drv->has_overclock)) {
+    if (dkong_config_save_ex3(cfg, cfg_path, g_drv->title,
+                              g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
+                              g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock)) {
         printf("[CFG] Configuration saved to '%s'.\n\n", cfg_path);
     }
     return 1;
@@ -772,9 +780,9 @@ int main(int argc, char **argv) {
     if (!cfg_existed) {
         printf("[CFG] '%s' does not exist; creating with default values.\n", cfg_path);
         if (!run_wizard) {
-            dkong_config_save_ex(&g_cfg, cfg_path, g_drv->title,
-                                 g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
-                                 g_drv->has_difficulty, g_drv->has_overclock);
+            dkong_config_save_ex3(&g_cfg, cfg_path, g_drv->title,
+                                  g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
+                                  g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock);
         }
     } else {
         if (g_drv->has_overclock) {

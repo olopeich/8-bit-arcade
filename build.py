@@ -90,6 +90,16 @@ def build_m6809_rom_image_for(
             bank_end=0,
             banks={},
         )
+    if layout == "ddragon":
+        return M6809RomImage(
+            fixed_regions=[(0x8000, rom_bytes[0x08000:0x10000])],
+            bank_start=bank_start,
+            bank_end=bank_end,
+            banks={
+                b: rom_bytes[0x10000 + b * 0x4000 : 0x10000 + (b + 1) * 0x4000]
+                for b in range(6)
+            },
+        )
     raise ValueError(f"Unsupported MC6809 bank_layout: {layout!r}")
 
 
@@ -562,7 +572,70 @@ def ensure_sub_generated_c(
     auto_harvest: bool = True,
     force_harvest: bool = False,
 ) -> Tuple[bool, int]:
-    """Regenerate gen/<game>/m6809_sub_gen.* if spec has a recompiled MC6809 sub CPU."""
+    """Regenerate gen/<game>/{m6809,m6803}_sub_gen.* if spec has a recompiled sub CPU."""
+    if spec.sub_cpu == "z80" and regions and "sub" in regions:
+        sub_rom = regions["sub"][:0xC000] if len(regions["sub"]) > 0xC000 else regions["sub"]
+        gen_h = out_dir / "z80_sub_gen.h"
+        gen_c = out_dir / "z80_sub_gen.c"
+        stamp = obj_dir / "sub_z80_used.sha1"
+        rhash = hashlib.sha1(sub_rom).hexdigest()
+        stamp_val = f"z80-v2|{rhash}"
+        need_gen = (
+            not gen_h.exists()
+            or not gen_c.exists()
+            or not stamp.exists()
+            or stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, 0
+
+        res_sub = analyze(
+            sub_rom,
+            extra_entries=[],
+            noreturn_rst=frozenset(),
+            initial_seeds=(0x0000, 0x0038, 0x0066),
+        )
+        fn_name = f"{spec.id}_sub_z80_run"
+        transpile(res_sub, out_dir=out_dir, prefix="z80_sub_gen", func_name=fn_name)
+        write_report(res_sub, out_dir / "sub_analysis_report.txt", title=f"{spec.title} (Sub Z80)")
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(stamp_val + "\n", encoding="utf-8")
+        pct = (100.0 * res_sub.covered_bytes / res_sub.rom_size) if res_sub.rom_size else 0.0
+        print(
+            f"[GEN-SUB] ({spec.id}) Z80 instrs={len(res_sub.instructions)} | "
+            f"blocks={len(res_sub.blocks)} | cov={pct:.2f}% | ind={len(res_sub.indirect_sites)} | illegal={len(res_sub.illegal_sites)}"
+        )
+        return True, 0
+    if spec.sub_cpu == "m6803" and regions and "sub" in regions:
+        sub_rom = regions["sub"]
+        code_start = 0x10000 - len(sub_rom)
+        sub_img = bytes(code_start) + sub_rom
+        gen_h = out_dir / "m6803_sub_gen.h"
+        gen_c = out_dir / "m6803_sub_gen.c"
+        stamp = obj_dir / "sub_m6803_used.sha1"
+        rhash = hashlib.sha1(sub_rom).hexdigest()
+        stamp_val = f"m6803-v1|{rhash}"
+        need_gen = (
+            not gen_h.exists()
+            or not gen_c.exists()
+            or not stamp.exists()
+            or stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, 0
+
+        res_sub = analyze_m6803(sub_img, code_start=code_start, code_end=0x10000, extra_entries=[])
+        fn_name = f"{spec.id}_sub_m6803_run"
+        transpile_m6803(res_sub, out_dir=out_dir, prefix="m6803_sub_gen", func_name=fn_name)
+        write_m6803_report(res_sub, out_dir / "sub_analysis_report.txt", title=f"{spec.title} (Sub M6803/HD63701)")
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(stamp_val + "\n", encoding="utf-8")
+        pct = (100.0 * res_sub.covered_bytes / res_sub.total_rom_bytes) if res_sub.total_rom_bytes else 0.0
+        print(
+            f"[GEN-SUB] ({spec.id}) M6803 instrs={len(res_sub.instructions)} | "
+            f"blocks={len(res_sub.blocks)} | cov={pct:.2f}% | ind={len(res_sub.indirect_sites)} | illegal={len(res_sub.illegal_sites)}"
+        )
+        return True, 0
     if spec.sub_cpu != "m6809" or not regions or "sub" not in regions:
         return False, 0
     sub_rom = regions["sub"]
@@ -912,13 +985,24 @@ def build_exe(
         unit_defs = _collect_z80_shards("z80_gen")
     else:
         unit_defs = [(out_dir / "z80_gen.c", ["-std=c11", "-O1", "-w"])]
+    added_cpurt = (spec.cpu == "z80")
     if spec.sub_cpu == "m6809":
         unit_defs.extend(_collect_m6809_shards("m6809_sub_gen"))
+    elif spec.sub_cpu == "m6803":
+        if spec.sound_cpu != "m6803":
+            unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+        unit_defs.append((out_dir / "m6803_sub_gen.c", ["-std=c11", "-O1", "-w"]))
+    elif spec.sub_cpu == "z80":
+        if not added_cpurt:
+            unit_defs.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_cpurt = True
+        unit_defs.append((out_dir / "z80_sub_gen.c", ["-std=c11", "-O1", "-w"]))
     for src_s, flags in CPU_UNITS[spec.cpu]:
         unit_defs.append((Path(src_s), flags))
     if spec.sound_cpu == "z80":
-        if spec.cpu != "z80":
+        if not added_cpurt:
             unit_defs.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_cpurt = True
         unit_defs.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sound_cpu == "m6809":
         unit_defs.extend(_collect_m6809_shards("m6809_sound_gen"))
