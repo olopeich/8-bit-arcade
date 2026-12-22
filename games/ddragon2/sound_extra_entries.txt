@@ -1,5 +1,8 @@
 # Double Dragon II: The Revenge (World) — Sound Z80 (26ad-0.bin) entry points
 0x018C  # state machine handler stored at (0x821A)
+0x02F9  # cmd 0xF0 volume parameter handler stored at (0x821A)
+0x0316  # cmd 0xF1 fade-in parameter handler stored at (0x821A)
+0x0324  # cmd 0xF2 fade-out parameter handler stored at (0x821A)
 0x041D  # cmd table 0x0EE1[0]
 0x0424  # cmd table 0x0EE1[1]
 0x042E  # cmd table 0x0EE1[2]
