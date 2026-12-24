@@ -503,12 +503,13 @@ def ensure_generated_c(
     gen_c = out_dir / "z80_gen.c"
     extra_stamp = obj_dir / "extra_used.sha1"
     extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-    stamp_val = f"z80-v2|{extra_hash}"
+    stamp_val = f"z80-flat-sharded-v1|{extra_hash}"
 
     need_gen = (
         force_harvest
         or not gen_h.exists()
         or not gen_c.exists()
+        or not any(out_dir.glob("z80_gen_s_*.c"))
         or not extra_stamp.exists()
         or extra_stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
@@ -529,7 +530,7 @@ def ensure_generated_c(
             save_extra_entries(extra_path, existing_map)
             added_count += len(new_map)
             extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-            stamp_val = f"z80-v2|{extra_hash}"
+            stamp_val = f"z80-flat-sharded-v1|{extra_hash}"
             print(
                 f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
             )
@@ -538,6 +539,7 @@ def ensure_generated_c(
             if (
                 gen_h.exists()
                 and gen_c.exists()
+                and any(out_dir.glob("z80_gen_s_*.c"))
                 and extra_stamp.exists()
                 and extra_stamp.read_text(encoding="utf-8").strip() == stamp_val
             ):
@@ -551,7 +553,7 @@ def ensure_generated_c(
         opcodes=main_opcodes,
         initial_seeds=spec.initial_seeds,
     )
-    transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
+    transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
     write_report(res, out_dir / "analysis_report.txt", title=spec.title)
     obj_dir.mkdir(parents=True, exist_ok=True)
     extra_stamp.write_text(stamp_val + "\n", encoding="utf-8")
@@ -981,10 +983,8 @@ def build_exe(
 
     if spec.cpu in ("m6809", "m6809_dual"):
         unit_defs: List[Tuple[Path, List[str]]] = _collect_m6809_shards("m6809_gen")
-    elif spec.cpu == "z80" and spec.bank_layout:
-        unit_defs = _collect_z80_shards("z80_gen")
     else:
-        unit_defs = [(out_dir / "z80_gen.c", ["-std=c11", "-O1", "-w"])]
+        unit_defs = _collect_z80_shards("z80_gen")
     added_cpurt = (spec.cpu == "z80")
     if spec.sub_cpu == "m6809":
         unit_defs.extend(_collect_m6809_shards("m6809_sub_gen"))

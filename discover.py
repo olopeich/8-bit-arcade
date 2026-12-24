@@ -168,10 +168,7 @@ def build_test_boot(
         elif spec.sound_cpu == "m6809":
             units.extend(_collect_tb_m6809_shards("m6809_sound_gen"))
     else:
-        if spec.bank_layout:
-            units = _collect_tb_z80_shards("z80_gen")
-        else:
-            units = [(out_dir / "z80_gen.c", ["-std=c11", "-O1", "-w"])]
+        units = _collect_tb_z80_shards("z80_gen")
         units.extend([
             (Path("common/cpurt.c"),      ["-std=c11", "-O2", "-Wall", "-Wextra"]),
             (Path("common/cpu_host_z80.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
@@ -342,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
             transpile_z80_banked(res_zb, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
             write_z80_banked_report(res_zb, out_dir / "analysis_report.txt", title=spec.title)
             (obj_dir).mkdir(parents=True, exist_ok=True)
-            (obj_dir / "extra_used.sha1").write_text(f"z80-sharded-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+            (obj_dir / "extra_used.sha1").write_text(f"z80-sharded-v2|{sha1_file(extra_path)}\n", encoding="utf-8")
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 
@@ -374,10 +371,10 @@ def main(argv: list[str] | None = None) -> int:
                 opcodes=main_opcodes,
                 initial_seeds=spec.initial_seeds,
             )
-            transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
+            transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
             write_report(res, out_dir / "analysis_report.txt", title=spec.title)
             (obj_dir).mkdir(parents=True, exist_ok=True)
-            (obj_dir / "extra_used.sha1").write_text(f"sharded-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+            (obj_dir / "extra_used.sha1").write_text(f"z80-flat-sharded-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 

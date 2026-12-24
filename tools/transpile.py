@@ -486,13 +486,218 @@ def _emit_instr_body(
     raise NotImplementedError(f"Unhandled Z80 opcode at 0x{ins.pc:04X}: {ins.op} ({ins.mnemonic})")
 
 
+def _transpile_flat_sharded(
+    res: AnalysisResult,
+    out: Path,
+    prefix: str,
+    func_name: str,
+    h_path: Path,
+    c_path: Path,
+    h_content: str,
+) -> Tuple[Path, Path]:
+    """Generate `<prefix>.h`, 2 KB page-sharded `<prefix>_s_<sid>.c`, and dispatcher `<prefix>.c`."""
+    _write_if_changed(h_path, h_content)
+
+    shards: Dict[str, Tuple[int, str, List[Tuple[int, List[Instr]]]]] = {}
+    for start, blk in res.blocks:
+        pg = start >> 11
+        lo = pg << 11
+        hi = (pg + 1) << 11
+        sid = f"f{pg:02x}"
+        if sid not in shards:
+            if lo == 0:
+                range_cond = f"(_p < 0x{hi:04X}u)"
+            else:
+                range_cond = f"(_p >= 0x{lo:04X}u && _p < 0x{hi:04X}u)"
+            shards[sid] = (pg, range_cond, [])
+        shards[sid][2].append((start, blk))
+
+    active_shard_paths: Set[Path] = set()
+    sorted_sids = sorted(shards.keys())
+    fixed_shards: List[Tuple[str, int]] = []
+
+    for sid in sorted_sids:
+        pg, range_cond, shard_blocks = shards[sid]
+        fixed_shards.append((sid, pg))
+
+        shard_path = out / f"{prefix}_s_{sid}.c"
+        active_shard_paths.add(shard_path)
+
+        lines: List[str] = [
+            "/* AUTO-GENERATED - DO NOT EDIT OR REDISTRIBUTE */",
+            f"/* Sharded flat Z80 -> C unit '{sid}'. */",
+            f'#include "{prefix}.h"',
+            "",
+            f"int {prefix}_shard_{sid}(Z80CPU *c, uint64_t target_cycles) {{",
+            "dispatch:",
+            "    for (;;) {",
+            "        if (c->stop || c->cycles >= target_cycles) {",
+            "            return 0;",
+            "        }",
+            "        if (c->nmi_pending) {",
+            "            c->nmi_pending = 0u;",
+            "            c->halted = 0u;",
+            "            c->iff2 = c->iff1;",
+            "            c->iff1 = 0u;",
+            "            c->last_key = (uint32_t)c->pc;",
+            "            rt_push16(c, c->pc);",
+            "            z80_inc_r(c, 1u);",
+            "            c->cycles += 11u;",
+            "            c->pc = 0x0066u;",
+            "        } else if (c->irq_pending && c->iff1 && !c->ei_delay) {",
+            "            c->irq_pending = 0u;",
+            "            c->halted = 0u;",
+            "            c->iff1 = 0u;",
+            "            c->iff2 = 0u;",
+            "            c->last_key = (uint32_t)c->pc;",
+            "            rt_push16(c, c->pc);",
+            "            z80_inc_r(c, 1u);",
+            "            c->cycles += 13u;",
+            "            c->pc = c->irq_vec;",
+            "        }",
+            "        if (c->halted) {",
+            "            c->ei_delay = 0u;",
+            "            z80_inc_r(c, 1u);",
+            "            c->cycles += 4u;",
+            "            continue;",
+            "        }",
+            "        uint16_t _p = c->pc;",
+            "        switch (_p) {",
+        ]
+
+        # Clear ei_delay ONLY when a block actually matches in this shard (or ram_exec succeeds),
+        # so an EI right before a cross-shard boundary still delays IRQ for the target instruction.
+        for start, _ in shard_blocks:
+            lines.append(f"            case 0x{start:04X}u: c->ei_delay = 0u; goto L_{start:04X};")
+
+        lines.extend([
+            "            default:",
+            f"                if ({range_cond}) {{",
+            "                    if (c->ram_exec && c->ram_exec(c, c->pc)) {",
+            "                        c->ei_delay = 0u;",
+            "                        break;",
+            "                    }",
+            "                    rt_missing(c, _p, (uint16_t)c->last_key);",
+            "                    return 0;",
+            "                }",
+            "                return 1;",
+            "        }",
+            "    }",
+            "",
+        ])
+
+        for start, block_instrs in shard_blocks:
+            lines.append(f"L_{start:04X}:")
+            block_cyc = 0
+            block_r = 0
+            terminated = False
+            last_ins: Instr | None = None
+
+            for ins in block_instrs:
+                last_ins = ins
+                lines.append(f"    /* {ins.pc:04X}: {ins.mnemonic} */")
+                stmts, block_cyc, block_r, terminated = _emit_instr_body(
+                    ins, block_cyc, block_r, banked=True, cur_key=ins.pc
+                )
+                for s in stmts:
+                    lines.append(f"    {s}")
+                if terminated:
+                    break
+
+            if not terminated and last_ins is not None:
+                next_pc = (last_ins.pc + last_ins.size) & 0xFFFF
+                if block_r & 0x7F:
+                    lines.append(f"    z80_inc_r(c, {block_r & 0x7F}u);")
+                if block_cyc:
+                    lines.append(f"    c->cycles += {block_cyc}u;")
+                lines.append(f"    c->last_key = 0x{last_ins.pc:06X}u;")
+                lines.append(f"    c->pc = 0x{next_pc:04X}u;")
+                lines.append("    goto dispatch;")
+            lines.append("")
+
+        lines.append("}")
+        lines.append("")
+        _write_if_changed(shard_path, "\n".join(lines))
+
+    for old_shard in out.glob(f"{prefix}_s_*.c"):
+        if old_shard not in active_shard_paths:
+            old_shard.unlink()
+
+    disp: List[str] = [
+        "/* AUTO-GENERATED - DO NOT EDIT OR REDISTRIBUTE */",
+        f"/* Instructions: {len(res.instructions)}, Basic blocks: {len(res.blocks)}, Covered ROM bytes: {res.covered_bytes}/{res.rom_size} */",
+        f'#include "{prefix}.h"',
+        "",
+    ]
+    for sid in sorted_sids:
+        disp.append(f"extern int {prefix}_shard_{sid}(Z80CPU *c, uint64_t target_cycles);")
+
+    disp.extend([
+        "",
+        f"void {func_name}(Z80CPU *c, uint64_t target_cycles) {{",
+        "    for (;;) {",
+        "        if (c->stop || c->cycles >= target_cycles) {",
+        "            return;",
+        "        }",
+        "        if (c->nmi_pending) {",
+        "            c->nmi_pending = 0u;",
+        "            c->halted = 0u;",
+        "            c->iff2 = c->iff1;",
+        "            c->iff1 = 0u;",
+        "            c->last_key = (uint32_t)c->pc;",
+        "            rt_push16(c, c->pc);",
+        "            z80_inc_r(c, 1u);",
+        "            c->cycles += 11u;",
+        "            c->pc = 0x0066u;",
+        "        } else if (c->irq_pending && c->iff1 && !c->ei_delay) {",
+        "            c->irq_pending = 0u;",
+        "            c->halted = 0u;",
+        "            c->iff1 = 0u;",
+        "            c->iff2 = 0u;",
+        "            c->last_key = (uint32_t)c->pc;",
+        "            rt_push16(c, c->pc);",
+        "            z80_inc_r(c, 1u);",
+        "            c->cycles += 13u;",
+        "            c->pc = c->irq_vec;",
+        "        }",
+        "        if (c->halted) {",
+        "            c->ei_delay = 0u;",
+        "            z80_inc_r(c, 1u);",
+        "            c->cycles += 4u;",
+        "            continue;",
+        "        }",
+        "        uint16_t _p = c->pc;",
+        "        int _cont;",
+        "        switch (_p >> 11) {",
+    ])
+    for sid, pg in fixed_shards:
+        disp.append(f"            case 0x{pg:X}u: _cont = {prefix}_shard_{sid}(c, target_cycles); break;")
+    disp.extend([
+        "            default:",
+        "                if (c->ram_exec && c->ram_exec(c, c->pc)) { c->ei_delay = 0u; continue; }",
+        "                rt_missing(c, _p, (uint16_t)c->last_key);",
+        "                return;",
+        "        }",
+        "        if (!_cont) {",
+        "            return;",
+        "        }",
+        "    }",
+        "}",
+        "",
+    ])
+
+    _write_if_changed(c_path, "\n".join(disp))
+    return h_path, c_path
+
+
 def transpile(
     res: AnalysisResult,
     out_dir: str | Path = "gen",
     prefix: str = "z80_gen",
     func_name: str = "game_z80_run",
+    sharded: bool = False,
 ) -> Tuple[Path, Path]:
-    """Generate <prefix>.h and <prefix>.c inside `out_dir`."""
+    """Generate <prefix>.h and <prefix>.c (optionally 2 KB page-sharded) inside `out_dir`."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     h_path = out / f"{prefix}.h"
@@ -517,6 +722,8 @@ void {func_name}(Z80CPU *c, uint64_t target_cycles);
 
 #endif /* {guard} */
 """
+    if sharded:
+        return _transpile_flat_sharded(res, out, prefix, func_name, h_path, c_path, h_content)
     h_path.write_text(h_content, encoding="utf-8")
 
     lines: List[str] = [
