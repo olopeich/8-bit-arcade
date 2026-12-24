@@ -382,6 +382,7 @@ void dkong_config_defaults(DkongConfig *cfg) {
     cfg->fullscreen = 1;
     cfg->crt        = 1;
     cfg->vsync      = 1;
+    cfg->low_latency = 1;
     cfg->scale      = 3;
     cfg->audio      = 1;
     cfg->overclock  = 1;
@@ -544,6 +545,16 @@ int dkong_config_load(DkongConfig *cfg, const char *path) {
             } else {
                 fprintf(stderr, "[CFG] Invalid value for vsync='%s' (valid: 0, 1, 2)\n", val);
             }
+        } else if (str_eq_ci(key, "low_latency")) {
+            if (strcmp(val, "1") == 0 || str_eq_ci(val, "true") || str_eq_ci(val, "on") ||
+                str_eq_ci(val, "yes") || str_eq_ci(val, "si")) {
+                cfg->low_latency = 1;
+            } else if (strcmp(val, "0") == 0 || str_eq_ci(val, "false") || str_eq_ci(val, "off") ||
+                       str_eq_ci(val, "no")) {
+                cfg->low_latency = 0;
+            } else {
+                fprintf(stderr, "[CFG] Invalid value for low_latency='%s' (valid: 1, 0)\n", val);
+            }
         } else if (str_eq_ci(key, "scale")) {
             int v = atoi(val);
             if (v >= 1 && v <= 6) cfg->scale = v;
@@ -653,6 +664,11 @@ int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *
     fprintf(fp, "#   2 = on, tear-free aligned swaps at original arcade Hz (best for VRR/144 Hz)\n");
     fprintf(fp, "#   0 = off (original arcade Hz via CPU timer)\n");
     fprintf(fp, "vsync = %d\n\n", (cfg->vsync >= 0 && cfg->vsync <= 2) ? cfg->vsync : 1);
+
+    fprintf(fp, "# Low-latency input mode (OpenGL Hard GPU Sync + Adaptive Frame Delay).\n");
+    fprintf(fp, "# Reduces input lag with VSync (vsync=1: both; vsync=2: Hard Sync; vsync=0: inactive).\n");
+    fprintf(fp, "# Valid values: 1 (on, default), 0 (off)\n");
+    fprintf(fp, "low_latency = %d\n\n", cfg->low_latency ? 1 : 0);
 
     fprintf(fp, "# Initial window scale. Valid values: 1..6\n");
     fprintf(fp, "scale = %d\n\n", cfg->scale);

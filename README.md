@@ -137,7 +137,7 @@ When launched via **`play.bat`**, reaching an uncompiled branch during gameplay 
 
 Each game maintains its own **`cfg/<game>.cfg`** file storing:
 - Hardware DIP switches (such as lives, bonus threshold, coinage, cabinet type, and difficulty where supported by the original board).
-- Video and audio settings (fullscreen mode, CRT shader, VSync, window scale, audio toggle, and game-specific options such as CPU overclock).
+- Video and audio settings (fullscreen mode, CRT shader, VSync, low-latency mode, window scale, audio toggle, and game-specific options such as CPU overclock).
 - Gameplay keyboard and gamepad bindings.
 
 The `.cfg` files are **self-explanatory**: every parameter is documented directly inside the file with inline comments describing its purpose and valid values. If `cfg/<game>.cfg` does not exist on startup, it is **automatically created** with default values and the interactive control setup wizard runs so you can bind your keyboard or gamepad.
@@ -151,6 +151,24 @@ Classic arcade boards run at slightly non-standard refresh rates (for example `5
 - **`vsync = 1` (default — smooth, display-synced):** Uses OpenGL VSync (`wglSwapIntervalEXT(1)`) to align buffer swaps with the monitor's refresh (typically `60 Hz`). This eliminates screen tearing and produces smooth scrolling, keeps **CPU usage very low** (blocking cleanly instead of busy-waiting), and adjusts audio resampling slightly via dynamic rate control so pitch and tempo stay glitch-free with no crackles or dropouts. Game speed differs marginally from native hardware (e.g. `~0.6%` faster for `59.64 Hz` games, `~4.5%` faster for `57.44 Hz`).
 - **`vsync = 2` (aligned at native Hz):** Keeps exact original game speed and audio pitch while still aligning buffer swaps with the monitor refresh. Scrolling can show occasional micro-stutter on `60 Hz` displays when the game's native rate differs significantly.
 - **`vsync = 0` (off):** Disables OpenGL VSync and paces frames using software timers at the exact native refresh rate. CPU usage is slightly higher and tearing/micro-stutter may appear during fast horizontal or vertical scrolling.
+
+### Low-Latency Mode (`low_latency`)
+
+Because each recompiled frame runs in a fraction of a millisecond, this project enables two complementary techniques by default (`low_latency = 1`; set `0` to disable, or override at launch with `--low-latency 0|1`) to minimize extra input lag on top of the original arcade hardware:
+
+- **OpenGL Hard GPU Sync (`glFinish()`):** Calls `glFinish()` immediately after `SwapBuffers()` to drain the GPU driver's 1–2 frame swapchain queue, cutting up to ~16–33 ms of hidden buffering lag while VSync is active.
+- **Adaptive Frame Delay:** Waits right after each VBlank and wakes up shortly before the next one so keyboard and gamepad inputs are sampled at the latest possible moment before executing the frame and presenting it. It continuously measures actual per-frame CPU, audio, and render time (starting with a conservative safety margin) and automatically backs off if a spike or missed VBlank occurs.
+
+Interaction with each `vsync` mode:
+
+| `vsync` Mode | Hard GPU Sync (`glFinish`) | Adaptive Frame Delay | Behavior |
+| --- | --- | --- | --- |
+| **`vsync = 1`** (default, 60 Hz / multiple) | **Active** | **Active** | Lowest latency with tear-free, smooth scrolling; removes both the driver swapchain queue and up to most of a frame of polling wait. |
+| **`vsync = 2`** (aligned at native Hz) | **Active** | **Inactive** | Drains the driver swapchain queue while keeping native-Hz timer pacing (Frame Delay is disabled because game cadence does not match the monitor's VBlank). |
+| **`vsync = 0`** (off) | **Inactive** | **Inactive** | Frames already present immediately without a VSync queue, so neither technique applies. |
+| GDI software fallback | **Inactive** | **Inactive** | OpenGL is not in use. |
+
+**Trade-offs:** Keeping `low_latency = 1` reduces the buffering cushion that hides external background CPU/GPU spikes and may raise single-core CPU usage slightly during the short fine-wait spin or driver sync. On a busy system or with heavy `overclock` multipliers / very high resolutions (e.g. 4K CRT shader), if you ever notice occasional stutter, set **`low_latency = 0`** in `cfg/<game>.cfg` to restore driver buffering.
 
 ### Overclock (`cfg/xsleena.cfg`, `cfg/ddragon.cfg`, `cfg/ddragon2.cfg` — `overclock`)
 

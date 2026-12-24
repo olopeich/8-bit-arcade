@@ -51,7 +51,8 @@ typedef struct {
     /* Video & Audio */
     int fullscreen; /* 1=pantalla completa al iniciar, 0=ventana */
     int crt;        /* 0=desactivado, 1=CRT curvo (MAME), 2=CRT plano */
-    int vsync;      /* 1=VSync 60Hz (smooth), 2=VSync aligned at native Hz, 0=off */
+    int vsync;       /* 1=VSync 60Hz (smooth), 2=VSync aligned at native Hz, 0=off */
+    int low_latency; /* 1=on (Hard GPU Sync + Adaptive Frame Delay), 0=off */
     int scale;      /* 1..6 */
     int audio;      /* 1=on, 0=off */
     int overclock;  /* 1..4 (1 = original CPU speed; 2..4 = overclock multiplier) */

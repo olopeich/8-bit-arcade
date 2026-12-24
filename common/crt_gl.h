@@ -30,6 +30,7 @@ typedef struct DkongCrt {
     int     loc_tex_size;
     int     loc_out_size;
     int     loc_mode;
+    int     hard_sync;
     char    renderer[128];
     char    version[128];
     /* Dynamically loaded function pointers stored privately inside crt_gl.c */
@@ -49,6 +50,9 @@ void dkong_crt_render(DkongCrt *crt, HWND hwnd, const uint32_t *fb, int fb_w, in
 /* Set OpenGL swap interval via wglSwapIntervalEXT (0 = off, 1 = 1:1, 2 = half-rate).
  * Returns 1 on success, 0 if unsupported. */
 int  dkong_crt_set_vsync(DkongCrt *crt, int interval);
+
+/* Enable or disable Hard GPU Sync (glFinish after SwapBuffers) to drain swapchain queue. */
+void dkong_crt_set_hard_sync(DkongCrt *crt, int enable);
 
 /* Capture current OpenGL client area to a binary PPM file (upright). */
 int  dkong_crt_save_ppm(DkongCrt *crt, HWND hwnd, const char *path);

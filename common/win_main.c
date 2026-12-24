@@ -640,6 +640,27 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
     return 1;
 }
 
+/* Hybrid wait until QPC target tick: Sleep(1) while >2ms remain, then spin-wait */
+static void win_wait_until(LARGE_INTEGER freq, double target_tick) {
+    double sleep_thresh = (double)freq.QuadPart * 0.002;
+    LARGE_INTEGER now;
+
+    for (;;) {
+        QueryPerformanceCounter(&now);
+        double remain = target_tick - (double)now.QuadPart;
+        if (remain <= 0.0) {
+            break;
+        }
+        if (remain > sleep_thresh) {
+            Sleep(1);
+            pump_messages();
+            if (!g_running) {
+                break;
+            }
+        }
+    }
+}
+
 /* Hybrid frame pacing: Sleep(1) while >2ms remain, then QPC spin-wait */
 static void win_throttle(LARGE_INTEGER freq, double frame_ticks, double *next_tick) {
     LARGE_INTEGER now;
@@ -652,22 +673,7 @@ static void win_throttle(LARGE_INTEGER freq, double frame_ticks, double *next_ti
     }
 
     *next_tick += frame_ticks;
-    double sleep_thresh = (double)freq.QuadPart * 0.002;
-
-    for (;;) {
-        QueryPerformanceCounter(&now);
-        double remain = *next_tick - (double)now.QuadPart;
-        if (remain <= 0.0) {
-            break;
-        }
-        if (remain > sleep_thresh) {
-            Sleep(1);
-            pump_messages();
-            if (!g_running) {
-                break;
-            }
-        }
-    }
+    win_wait_until(freq, *next_tick);
 }
 
 static int query_display_hz(void) {
@@ -684,8 +690,8 @@ static void print_usage(const char *prog) {
     printf("Usage: %s [--config FILE] [--setup] [--no-wizard]\n"
            "          [--rom-dir DIR] [--missing FILE] [--scale 1..6]\n"
            "          [--fullscreen | --windowed] [--crt 0|1|2] [--vsync 0|1|2]\n"
-           "          [--save-on-missing FILE] [--resume FILE] [--no-audio]\n"
-           "          [--overclock 1..4] [--test-frames N] [--dump-screen FILE]\n", prog);
+           "          [--low-latency 0|1] [--save-on-missing FILE] [--resume FILE]\n"
+           "          [--no-audio] [--overclock 1..4] [--test-frames N] [--dump-screen FILE]\n", prog);
     printf("Fixed application hotkeys (NON-redefinable):\n");
     printf("  Pause          : P\n");
     printf("  Mute           : M\n");
@@ -711,6 +717,7 @@ int main(int argc, char **argv) {
     int cli_fullscreen = -1;
     int cli_crt = -1;
     int cli_vsync = -1;
+    int cli_low_latency = -1;
     int cli_no_audio = 0;
     int cli_overclock = -1;
     int test_frames = 0;
@@ -748,6 +755,8 @@ int main(int argc, char **argv) {
             cli_vsync = atoi(argv[++i]);
             if (cli_vsync < 0) cli_vsync = 0;
             if (cli_vsync > 2) cli_vsync = 2;
+        } else if (strcmp(argv[i], "--low-latency") == 0 && i + 1 < argc) {
+            cli_low_latency = atoi(argv[++i]) ? 1 : 0;
         } else if (strcmp(argv[i], "--dump-screen") == 0 && i + 1 < argc) {
             dump_screen_path = argv[++i];
         } else if (strcmp(argv[i], "--no-audio") == 0) {
@@ -862,7 +871,9 @@ int main(int argc, char **argv) {
 
     g_crt_ok = dkong_crt_init(&g_crt, g_hwnd);
     int vsync_mode = (cli_vsync >= 0) ? cli_vsync : g_cfg.vsync;
+    int low_latency = (cli_low_latency >= 0) ? cli_low_latency : g_cfg.low_latency;
     int vsync_pacing = 0;
+    int frame_delay_active = 0;
     double active_hz = g_drv->target_hz;
     if (g_crt_ok) {
         printf("[VIDEO] OpenGL CRT filter active (mode=%s | %s | OpenGL %s)\n",
@@ -885,23 +896,39 @@ int main(int argc, char **argv) {
                 if (g_drv->audio_set_speed) {
                     g_drv->audio_set_speed(active_hz / g_drv->target_hz);
                 }
-                printf("[VIDEO] OpenGL VSync ON (display=%d Hz, interval=%d -> %.2f Hz, audio speed=%.4f)\n",
-                       disp_hz, match_k, active_hz, active_hz / g_drv->target_hz);
+                if (low_latency) {
+                    dkong_crt_set_hard_sync(&g_crt, 1);
+                    frame_delay_active = 1;
+                } else {
+                    dkong_crt_set_hard_sync(&g_crt, 0);
+                }
+                printf("[VIDEO] OpenGL VSync ON (display=%d Hz, interval=%d -> %.2f Hz, audio speed=%.4f, low_latency=%s)\n",
+                       disp_hz, match_k, active_hz, active_hz / g_drv->target_hz,
+                       low_latency ? "ON [Hard GPU Sync + Adaptive Frame Delay]" : "OFF");
             } else if (dkong_crt_set_vsync(&g_crt, 1)) {
-                printf("[VIDEO] OpenGL VSync aligned (display=%d Hz, timer-paced at %.2f Hz)\n",
-                       disp_hz, active_hz);
+                dkong_crt_set_hard_sync(&g_crt, low_latency ? 1 : 0);
+                printf("[VIDEO] OpenGL VSync aligned (display=%d Hz, timer-paced at %.2f Hz, low_latency=%s)\n",
+                       disp_hz, active_hz, low_latency ? "ON [Hard GPU Sync]" : "OFF");
             } else {
-                printf("[VIDEO] OpenGL VSync unsupported; using timer pacing (%.2f Hz)\n", active_hz);
+                dkong_crt_set_hard_sync(&g_crt, 0);
+                printf("[VIDEO] OpenGL VSync unsupported; using timer pacing (%.2f Hz, low_latency=%s)\n",
+                       active_hz, low_latency ? "OFF [requires VSync]" : "OFF");
             }
         } else if (vsync_mode == 2) {
             if (dkong_crt_set_vsync(&g_crt, 1)) {
-                printf("[VIDEO] OpenGL VSync aligned at native %.2f Hz\n", active_hz);
+                dkong_crt_set_hard_sync(&g_crt, low_latency ? 1 : 0);
+                printf("[VIDEO] OpenGL VSync aligned at native %.2f Hz (low_latency=%s)\n",
+                       active_hz, low_latency ? "ON [Hard GPU Sync]" : "OFF");
             } else {
-                printf("[VIDEO] OpenGL VSync unsupported; using timer pacing (%.2f Hz)\n", active_hz);
+                dkong_crt_set_hard_sync(&g_crt, 0);
+                printf("[VIDEO] OpenGL VSync unsupported; using timer pacing (%.2f Hz, low_latency=%s)\n",
+                       active_hz, low_latency ? "OFF [requires VSync]" : "OFF");
             }
         } else {
             (void)dkong_crt_set_vsync(&g_crt, 0);
-            printf("[VIDEO] OpenGL VSync OFF (timer-paced at %.2f Hz)\n", active_hz);
+            dkong_crt_set_hard_sync(&g_crt, 0);
+            printf("[VIDEO] OpenGL VSync OFF (timer-paced at %.2f Hz, low_latency=%s)\n",
+                   active_hz, low_latency ? "OFF [requires VSync]" : "OFF");
         }
     } else {
         printf("[VIDEO] OpenGL unavailable; using GDI renderer (mode=%s)\n",
@@ -935,6 +962,13 @@ int main(int argc, char **argv) {
     LARGE_INTEGER prev_frame_t = t_start;
     int fast_frames = 0;
 
+    int has_vblank_anchor = 0;
+    LARGE_INTEGER last_vblank_t = t_start;
+    double fd_delay_sec = 0.0;
+    double fd_cpu_env_sec = 0.002;
+    double fd_margin_sec = 0.0035;
+    int fd_stable_frames = 0;
+
     uint64_t total_frames = 0;
     int fps_frames = 0;
     int exit_code = 0;
@@ -945,6 +979,20 @@ int main(int argc, char **argv) {
             break;
         }
 
+        if (frame_delay_active && !g_paused && has_vblank_anchor && fd_delay_sec > 0.0005) {
+            double target = (double)last_vblank_t.QuadPart + fd_delay_sec * (double)freq.QuadPart;
+            win_wait_until(freq, target);
+            if (!g_running) {
+                break;
+            }
+            pump_messages();
+            if (!g_running) {
+                break;
+            }
+        }
+
+        LARGE_INTEGER t_work_start;
+        QueryPerformanceCounter(&t_work_start);
         update_inputs();
 
         if (!g_paused) {
@@ -987,6 +1035,10 @@ int main(int argc, char **argv) {
             g_cpu->render_frame(g_drv);
         }
 
+        LARGE_INTEGER t_pre_present;
+        QueryPerformanceCounter(&t_pre_present);
+        double cpu_work_sec = (double)(t_pre_present.QuadPart - t_work_start.QuadPart) / (double)freq.QuadPart;
+
         present_frame(g_hwnd);
         if (vsync_pacing) {
             LARGE_INTEGER t_pres;
@@ -997,6 +1049,8 @@ int main(int argc, char **argv) {
                 fast_frames++;
                 if (fast_frames >= 6) {
                     vsync_pacing = 0;
+                    frame_delay_active = 0;
+                    dkong_crt_set_hard_sync(&g_crt, 0);
                     active_hz = g_drv->target_hz;
                     frame_ticks = (double)freq.QuadPart / active_hz;
                     next_tick = (double)t_pres.QuadPart;
@@ -1008,7 +1062,61 @@ int main(int argc, char **argv) {
             } else {
                 fast_frames = 0;
             }
+            if (frame_delay_active && !g_paused) {
+                double frame_sec = 1.0 / active_hz;
+                if (!has_vblank_anchor || dt_frame > 0.1) {
+                    last_vblank_t = t_pres;
+                    has_vblank_anchor = 1;
+                    fd_stable_frames = 0;
+                } else {
+                    last_vblank_t = t_pres;
+                    if (cpu_work_sec > fd_cpu_env_sec) {
+                        fd_cpu_env_sec = cpu_work_sec;
+                    } else {
+                        fd_cpu_env_sec = fd_cpu_env_sec * 0.98 + cpu_work_sec * 0.02;
+                    }
+                    if (dt_frame > frame_sec * 1.35) {
+                        fd_delay_sec -= 0.0015;
+                        if (fd_delay_sec < 0.0) {
+                            fd_delay_sec = 0.0;
+                        }
+                        fd_margin_sec += 0.0005;
+                        if (fd_margin_sec > 0.008) {
+                            fd_margin_sec = 0.008;
+                        }
+                        fd_stable_frames = 0;
+                    } else {
+                        fd_stable_frames++;
+                        if (fd_stable_frames >= 10) {
+                            double max_delay = frame_sec - 0.0035;
+                            if (max_delay < 0.0) {
+                                max_delay = 0.0;
+                            }
+                            double target_delay = frame_sec - (fd_cpu_env_sec + fd_margin_sec);
+                            if (target_delay < 0.0) {
+                                target_delay = 0.0;
+                            } else if (target_delay > max_delay) {
+                                target_delay = max_delay;
+                            }
+                            if (target_delay < fd_delay_sec) {
+                                fd_delay_sec = target_delay;
+                            } else if (fd_stable_frames >= 15) {
+                                double step = target_delay - fd_delay_sec;
+                                if (step > 0.00025) {
+                                    step = 0.00025;
+                                }
+                                fd_delay_sec += step;
+                            }
+                        }
+                    }
+                }
+            } else {
+                has_vblank_anchor = 0;
+                fd_stable_frames = 0;
+            }
         } else {
+            has_vblank_anchor = 0;
+            fd_stable_frames = 0;
             win_throttle(freq, frame_ticks, &next_tick);
         }
 

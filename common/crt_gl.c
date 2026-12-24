@@ -61,6 +61,7 @@ typedef void  (WINAPI *FnGlVertex2f)(GLfloat, GLfloat);
 typedef void  (WINAPI *FnGlPixelStorei)(GLenum, GLint);
 typedef const GLubyte *(WINAPI *FnGlGetString)(GLenum);
 typedef void  (WINAPI *FnGlReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+typedef void  (WINAPI *FnGlFinish)(void);
 
 /* GL 2.0 shader function pointer types */
 typedef GLuint (WINAPI *FnGlCreateShader)(GLenum);
@@ -104,6 +105,7 @@ typedef struct {
     FnGlPixelStorei         glPixelStorei;
     FnGlGetString           glGetString;
     FnGlReadPixels          glReadPixels;
+    FnGlFinish              glFinish;
 
     FnGlCreateShader        glCreateShader;
     FnGlShaderSource        glShaderSource;
@@ -337,6 +339,7 @@ int dkong_crt_init(DkongCrt *crt, HWND hwnd) {
     p->glPixelStorei     = (FnGlPixelStorei)(void *)GetProcAddress(hgl, "glPixelStorei");
     p->glGetString       = (FnGlGetString)(void *)GetProcAddress(hgl, "glGetString");
     p->glReadPixels      = (FnGlReadPixels)(void *)GetProcAddress(hgl, "glReadPixels");
+    p->glFinish          = (FnGlFinish)(void *)GetProcAddress(hgl, "glFinish");
 
 #undef LOAD_CORE
 
@@ -486,6 +489,13 @@ int dkong_crt_set_vsync(DkongCrt *crt, int interval) {
     return p->wglSwapIntervalEXT(interval) ? 1 : 0;
 }
 
+void dkong_crt_set_hard_sync(DkongCrt *crt, int enable) {
+    if (!crt) {
+        return;
+    }
+    crt->hard_sync = enable ? 1 : 0;
+}
+
 void dkong_crt_shutdown(DkongCrt *crt, HWND hwnd) {
     if (!crt) return;
     GlProcs *p = (GlProcs *)crt->procs;
@@ -585,6 +595,9 @@ void dkong_crt_render(DkongCrt *crt, HWND hwnd, const uint32_t *fb, int fb_w, in
     p->glEnd();
 
     SwapBuffers(crt->hdc);
+    if (crt->hard_sync && p->glFinish) {
+        p->glFinish();
+    }
 }
 
 int dkong_crt_save_ppm(DkongCrt *crt, HWND hwnd, const char *path) {
