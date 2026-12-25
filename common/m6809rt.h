@@ -57,6 +57,7 @@ struct M6809CPU {
     uint8_t   irq_line;
     uint8_t   irq_hold;
     uint8_t   firq_line;
+    uint8_t   firq_hold;
     uint8_t   nmi_line;
     uint8_t   nmi_asserted;
     uint8_t   lds_encountered;
@@ -104,6 +105,7 @@ void m6809_map_pages(M6809CPU *c, uint8_t first_page, uint8_t last_page,
 void m6809_set_irq(M6809CPU *c, int asserted);
 void m6809_hold_irq(M6809CPU *c);
 void m6809_set_firq(M6809CPU *c, int asserted);
+void m6809_hold_firq(M6809CPU *c);
 void m6809_set_nmi(M6809CPU *c, int asserted);
 void m6809_log_missing(M6809CPU *c, uint32_t key, uint32_t from_key);
 

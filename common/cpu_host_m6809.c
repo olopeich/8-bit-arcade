@@ -13,6 +13,7 @@ typedef struct {
     uint8_t   irq_line;
     uint8_t   irq_hold;
     uint8_t   firq_line;
+    uint8_t   firq_hold;
     uint8_t   nmi_line;
     uint8_t   nmi_asserted;
     uint8_t   lds_encountered;
@@ -80,6 +81,7 @@ static int m6809_host_save_cpu(void *dst, size_t cap) {
     st.irq_line        = g_cpu.irq_line;
     st.irq_hold        = g_cpu.irq_hold;
     st.firq_line       = g_cpu.firq_line;
+    st.firq_hold       = g_cpu.firq_hold;
     st.nmi_line        = g_cpu.nmi_line;
     st.nmi_asserted    = g_cpu.nmi_asserted;
     st.lds_encountered = g_cpu.lds_encountered;
@@ -115,6 +117,7 @@ static int m6809_host_load_cpu(const GameDriver *drv, const DkongConfig *cfg,
     g_cpu.irq_line        = st.irq_line;
     g_cpu.irq_hold        = st.irq_hold;
     g_cpu.firq_line       = st.firq_line;
+    g_cpu.firq_hold       = st.firq_hold;
     g_cpu.nmi_line        = st.nmi_line;
     g_cpu.nmi_asserted    = st.nmi_asserted;
     g_cpu.lds_encountered = st.lds_encountered;

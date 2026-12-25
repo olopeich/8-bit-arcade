@@ -51,6 +51,8 @@ def harvest_z80_entries(
     noreturn_rst: Iterable[int] | None = None,
     opcodes: bytes | None = None,
     initial_seeds: Iterable[int] | None = None,
+    rom_ranges: Tuple[Tuple[int, int], ...] | None = None,
+    noreturn_calls: Iterable[int] | None = None,
     max_rounds: int = 16,
 ) -> Dict[int, str]:
     """Iteratively discover new Z80 jump-table entries not already in `existing_entries`.
@@ -58,23 +60,32 @@ def harvest_z80_entries(
     Returns a dict of ONLY newly discovered `{addr: comment}` entries.
     """
     rom_size = len(rom)
+    def in_rom(addr: int) -> bool:
+        if rom_ranges is not None:
+            return any(lo <= addr < hi for lo, hi in rom_ranges)
+        return 0 <= addr < rom_size
+
     nr_rst = set(noreturn_rst) if noreturn_rst is not None else {0x0028}
-    all_entries: Dict[int, str] = {a: c for a, c in existing_entries.items() if 0 <= a < rom_size}
+    nr_calls = set(noreturn_calls) if noreturn_calls is not None else set()
+    all_entries: Dict[int, str] = {a: c for a, c in existing_entries.items() if in_rom(a)}
     discovered: Dict[int, str] = {}
     clean_cache: Dict[int, bool] = {}
 
     def quick_clean(addr: int) -> bool:
-        if addr < 0x0040 or addr >= rom_size:
+        if addr < 0x0040 or not in_rom(addr):
             return False
         cur = addr
         for _ in range(32):
-            if cur >= rom_size:
+            if not in_rom(cur):
                 return False
             ins = decode_z80(rom, cur, op_mem=opcodes)
             if ins.flow == "illegal" or ins.size == 0:
                 return False
             if ins.flow in ("jump", "cond_jump", "call", "cond_call") and ins.target is not None:
-                if rom_size <= ins.target < 0x6000:
+                if rom_ranges is not None:
+                    if not in_rom(ins.target):
+                        return False
+                elif rom_size <= ins.target < 0x6000:
                     return False
             if ins.flow in ("ret", "jump", "cond_jump", "indirect_jump", "rst"):
                 return True
@@ -90,6 +101,7 @@ def harvest_z80_entries(
                 noreturn_rst=nr_rst,
                 opcodes=opcodes,
                 initial_seeds=[addr],
+                noreturn_calls=nr_calls,
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
@@ -104,6 +116,7 @@ def harvest_z80_entries(
             noreturn_rst=nr_rst,
             opcodes=opcodes,
             initial_seeds=initial_seeds,
+            noreturn_calls=nr_calls,
         )
         code_bytes: Set[int] = set()
         pc_to_blk: Dict[int, Tuple[List[Z80Instr], int]] = {}
@@ -149,16 +162,39 @@ def harvest_z80_entries(
 
         added_round: List[int] = []
 
-        def scan_table(tbl: int, tag: str, max_ent: int = 48, *, disallow_ext: bool = False) -> None:
-            if not (0 <= tbl < rom_size):
+        def scan_table(
+            tbl: int,
+            tag: str,
+            max_ent: int = 48,
+            *,
+            disallow_ext: bool = False,
+            allow_null_slots: bool = False,
+        ) -> None:
+            if not in_rom(tbl):
                 return
             seen: Set[int] = set()
             for i in range(max_ent):
                 ea = tbl + i * 2
-                if ea + 1 >= rom_size or ea in code_bytes or (ea + 1) in code_bytes or ea in seen or (ea + 1) in seen:
+                if not in_rom(ea) or not in_rom(ea + 1) or ea in code_bytes or (ea + 1) in code_bytes or ea in seen or (ea + 1) in seen:
                     break
                 val = rom[ea] | (rom[ea + 1] << 8)
-                if val < 0x0040 or val >= rom_size:
+                if val == 0x0000 and allow_null_slots:
+                    if in_rom(ea + 2) and in_rom(ea + 3) and (ea + 2) not in code_bytes and (ea + 3) not in code_bytes:
+                        nxt = rom[ea + 2] | (rom[ea + 3] << 8)
+                        if nxt >= 0x0040 and quick_clean(nxt) and full_clean(nxt, disallow_ext=disallow_ext):
+                            continue
+                        if (
+                            nxt == 0x0000
+                            and in_rom(ea + 4)
+                            and in_rom(ea + 5)
+                            and (ea + 4) not in code_bytes
+                            and (ea + 5) not in code_bytes
+                        ):
+                            nxt2 = rom[ea + 4] | (rom[ea + 5] << 8)
+                            if nxt2 >= 0x0040 and quick_clean(nxt2) and full_clean(nxt2, disallow_ext=disallow_ext):
+                                continue
+                    break
+                if val < 0x0040 or not in_rom(val):
                     break
                 if not quick_clean(val) or not full_clean(val, disallow_ext=disallow_ext):
                     break
@@ -249,7 +285,13 @@ def harvest_z80_entries(
                 mode = jt_helpers[ins.target]
                 if mode == "INLINE":
                     tbl = pc + ins.size
-                    scan_table(tbl, f"auto inline CALL 0x{ins.target:04X} table at 0x{tbl:04X}")
+                    scan_table(
+                        tbl,
+                        f"auto inline CALL 0x{ins.target:04X} table at 0x{tbl:04X}",
+                        max_ent=96,
+                        disallow_ext=strict_ext,
+                        allow_null_slots=True,
+                    )
                 else:
                     blk, idx = pc_to_blk[pc]
                     tbl = None

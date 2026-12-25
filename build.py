@@ -26,6 +26,8 @@ from tools.games import GAME_ORDER, GAMES, GameSpec, get_game_spec
 from tools.harvest import harvest_m6809_entries, harvest_z80_banked_entries, harvest_z80_entries
 from tools.m6803_analyze import analyze_m6803
 from tools.m6803_transpile import transpile_m6803, write_m6803_report
+from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
+from tools.m6502_transpile import transpile_m6502, write_m6502_report
 from tools.m6809_analyze import (
     M6809RomImage,
     analyze_m6809,
@@ -90,6 +92,20 @@ def build_m6809_rom_image_for(
             bank_end=0,
             banks={},
         )
+    if layout == "fixed_4000":
+        return M6809RomImage(
+            fixed_regions=[(0x4000, rom_bytes[0x4000:0x10000])],
+            bank_start=0,
+            bank_end=0,
+            banks={},
+        )
+    if layout == "fixed_6000":
+        return M6809RomImage(
+            fixed_regions=[(0x6000, rom_bytes[0x6000:0x10000])],
+            bank_start=0,
+            bank_end=0,
+            banks={},
+        )
     if layout == "ddragon":
         return M6809RomImage(
             fixed_regions=[(0x8000, rom_bytes[0x08000:0x10000])],
@@ -98,6 +114,16 @@ def build_m6809_rom_image_for(
             banks={
                 b: rom_bytes[0x10000 + b * 0x4000 : 0x10000 + (b + 1) * 0x4000]
                 for b in range(6)
+            },
+        )
+    if layout == "contra":
+        return M6809RomImage(
+            fixed_regions=[(0x8000, rom_bytes[0x18000:0x20000])],
+            bank_start=bank_start,
+            bank_end=bank_end,
+            banks={
+                b: rom_bytes[b * 0x2000 : (b + 1) * 0x2000]
+                for b in range(16)
             },
         )
     raise ValueError(f"Unsupported MC6809 bank_layout: {layout!r}")
@@ -150,6 +176,10 @@ CPU_UNITS: Dict[str, List[Tuple[str, List[str]]]] = {
         ("common/m6809rt.c",    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/m68705.c",     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/taito68705.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    "m6502": [
+        ("common/m6502rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("common/cpu_host_m6502.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
     ],
 }
 
@@ -334,6 +364,55 @@ def ensure_generated_c(
     force_harvest: bool = False,
 ) -> Tuple[bool, int]:
     """Merge missing jump log and regenerate gen/<game>/z80_gen.* if needed."""
+    if spec.cpu == "m6502":
+        rom_base = spec.rom_base
+        rom_end = min(0x10000, rom_base + len(main_rom))
+        added_count, added_addrs = merge_missing_into_extra_range(
+            missing_path, extra_path, rom_base, rom_end, clear_missing=True
+        )
+        if added_count > 0:
+            print(
+                f"[MERGE] ({spec.id}) +{added_count} entry/entries from '{missing_path}' -> '{extra_path}': "
+                + ", ".join(f"0x{a:04X}" for a in added_addrs)
+            )
+
+        gen_h = out_dir / "m6502_gen.h"
+        gen_c = out_dir / "m6502_gen.c"
+        extra_stamp = obj_dir / "extra_used.sha1"
+        extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+        stamp_val = f"m6502-v1|{extra_hash}"
+
+        need_gen = (
+            force_harvest
+            or not gen_h.exists()
+            or not gen_c.exists()
+            or not extra_stamp.exists()
+            or extra_stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, added_count
+
+        extra_addrs = [
+            a for a, _ in load_addr_file(extra_path) if rom_base <= a < rom_end
+        ] if extra_path.exists() else []
+        res = analyze_m6502(
+            main_rom,
+            rom_base=rom_base,
+            extra_entries=extra_addrs,
+            noreturn_calls=spec.noreturn_calls,
+        )
+        transpile_m6502(res, out_dir=out_dir, prefix="m6502_gen", func_name="game_m6502_run")
+        write_m6502_report(res, out_dir / "analysis_report.txt", title=spec.title)
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        extra_stamp.write_text(stamp_val + "\n", encoding="utf-8")
+
+        pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
+        print(
+            f"[GEN] ({spec.id}) M6502 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+            f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
+        )
+        return True, added_count
+
     if spec.cpu in ("m6809", "m6809_dual"):
         rom_img = build_m6809_rom_image(spec, main_rom)
         added_count, added_addrs = merge_missing_into_extra_24(
@@ -503,7 +582,7 @@ def ensure_generated_c(
     gen_c = out_dir / "z80_gen.c"
     extra_stamp = obj_dir / "extra_used.sha1"
     extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-    stamp_val = f"z80-flat-sharded-v1|{extra_hash}"
+    stamp_val = f"z80-flat-sharded-v2|{extra_hash}"
 
     need_gen = (
         force_harvest
@@ -516,7 +595,12 @@ def ensure_generated_c(
     if not need_gen:
         return False, added_count
 
-    existing_map = {a: c for a, c in load_addr_file(extra_path) if 0 <= a < len(main_rom)}
+    def _in_flat_rom(addr: int) -> bool:
+        if spec.rom_ranges is not None:
+            return any(lo <= addr < hi for lo, hi in spec.rom_ranges)
+        return 0 <= addr < len(main_rom)
+
+    existing_map = {a: c for a, c in load_addr_file(extra_path) if _in_flat_rom(a)}
     if auto_harvest:
         new_map = harvest_z80_entries(
             main_rom,
@@ -524,13 +608,15 @@ def ensure_generated_c(
             noreturn_rst=spec.noreturn_rst,
             opcodes=main_opcodes,
             initial_seeds=spec.initial_seeds,
+            rom_ranges=spec.rom_ranges,
+            noreturn_calls=spec.noreturn_calls,
         )
         if new_map:
             existing_map.update(new_map)
             save_extra_entries(extra_path, existing_map)
             added_count += len(new_map)
             extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-            stamp_val = f"z80-flat-sharded-v1|{extra_hash}"
+            stamp_val = f"z80-flat-sharded-v2|{extra_hash}"
             print(
                 f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
             )
@@ -552,13 +638,15 @@ def ensure_generated_c(
         noreturn_rst=spec.noreturn_rst,
         opcodes=main_opcodes,
         initial_seeds=spec.initial_seeds,
+        noreturn_calls=spec.noreturn_calls,
     )
     transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
     write_report(res, out_dir / "analysis_report.txt", title=spec.title)
     obj_dir.mkdir(parents=True, exist_ok=True)
     extra_stamp.write_text(stamp_val + "\n", encoding="utf-8")
 
-    pct = (100.0 * res.covered_bytes / res.rom_size) if res.rom_size else 0.0
+    denom = sum(hi - lo for lo, hi in spec.rom_ranges) if spec.rom_ranges else res.rom_size
+    pct = (100.0 * res.covered_bytes / denom) if denom else 0.0
     print(
         f"[GEN] ({spec.id}) extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
         f"blocks={len(res.blocks)} | cov={pct:.2f}% | illegal={len(res.illegal_sites)}"
@@ -983,6 +1071,8 @@ def build_exe(
 
     if spec.cpu in ("m6809", "m6809_dual"):
         unit_defs: List[Tuple[Path, List[str]]] = _collect_m6809_shards("m6809_gen")
+    elif spec.cpu == "m6502":
+        unit_defs = [(out_dir / "m6502_gen.c", ["-std=c11", "-O1", "-w"])]
     else:
         unit_defs = _collect_z80_shards("z80_gen")
     added_cpurt = (spec.cpu == "z80")

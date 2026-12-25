@@ -6,6 +6,7 @@
 
 #include "cpurt.h"
 #include "m6809rt.h"
+#include "m6502rt.h"
 #include "config.h"
 
 #ifdef __cplusplus
@@ -94,6 +95,14 @@ typedef struct GameDriver {
 
     /* Optional custom MC6809 frame-stepping hook (e.g. scanline-sliced NMI/FIRQ/sub-CPU) */
     void (*run_frame_m6809)(M6809CPU *cpu, uint64_t target_cycles);
+
+    /* Optional MOS 6502 / RP2A03 CPU hooks (used when linked with cpu_host_m6502.c) */
+    void (*reset_m6502)(M6502CPU *cpu, const DkongConfig *cfg, const char *missing_path);
+    void (*on_vblank_m6502)(M6502CPU *cpu);
+    void (*render_frame_m6502)(const M6502CPU *cpu);
+    int  (*load_state_m6502)(M6502CPU *cpu, const DkongConfig *cfg, const char *missing_path,
+                             const void *src, size_t size);
+    void (*run_frame_m6502)(M6502CPU *cpu, uint64_t target_cycles);
 } GameDriver;
 
 /* Implemented by each game module (games/<id>/game_<id>.c) */

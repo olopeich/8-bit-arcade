@@ -44,6 +44,8 @@ from tools.m6809_analyze import (
     save_extra_entries_24,
 )
 from tools.m6809_transpile import list_m6809_gen_units, transpile_m6809, write_m6809_report
+from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
+from tools.m6502_transpile import transpile_m6502, write_m6502_report
 from tools.romload import RomLoadError
 from tools.transpile import (
     list_z80_gen_units,
@@ -167,6 +169,14 @@ def build_test_boot(
             units.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
         elif spec.sound_cpu == "m6809":
             units.extend(_collect_tb_m6809_shards("m6809_sound_gen"))
+    elif spec.cpu == "m6502":
+        units = [
+            (out_dir / "m6502_gen.c",       ["-std=c11", "-O1", "-w"]),
+            (Path("common/m6502rt.c"),      ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/cpu_host_m6502.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/config.c"),       ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/test_boot.c"),    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ]
     else:
         units = _collect_tb_z80_shards("z80_gen")
         units.extend([
@@ -175,6 +185,8 @@ def build_test_boot(
             (Path("common/config.c"),     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
             (Path("common/test_boot.c"),  ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ])
+        if spec.sub_cpu == "z80":
+            units.append((out_dir / "z80_sub_gen.c", ["-std=c11", "-O1", "-w"]))
         if spec.sound_cpu == "z80":
             units.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
         elif spec.sound_cpu == "m6803":
@@ -303,6 +315,28 @@ def main(argv: list[str] | None = None) -> int:
 
             pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
             print(f"[ITER {it:2d}] extra={len(extra_addrs)} | instrs={len(res.instructions)} | blocks={len(res.blocks)} | cov={pct:.2f}% | ileg={len(res.illegal_sites)}")
+        elif spec.cpu == "m6502":
+            rom_base = spec.rom_base
+            rom_end = min(0x10000, rom_base + len(main_rom))
+            added, addrs = merge_missing_into_extra_range(missing_path, extra_path, rom_base, rom_end, clear_missing=True)
+            if added > 0:
+                print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(f"0x{a:04X}" for a in addrs))
+            extra_addrs = [a for a, _ in load_addr_file(extra_path) if rom_base <= a < rom_end] if extra_path.exists() else []
+            res_65 = analyze_m6502(
+                main_rom,
+                rom_base=rom_base,
+                extra_entries=extra_addrs,
+                noreturn_calls=spec.noreturn_calls,
+            )
+            transpile_m6502(res_65, out_dir=out_dir, prefix="m6502_gen", func_name="game_m6502_run")
+            write_m6502_report(res_65, out_dir / "analysis_report.txt", title=spec.title)
+            obj_dir.mkdir(parents=True, exist_ok=True)
+            (obj_dir / "extra_used.sha1").write_text(f"m6502-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+
+            build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
+
+            pct = (100.0 * res_65.covered_bytes / res_65.total_rom_bytes) if res_65.total_rom_bytes else 0.0
+            print(f"[ITER {it:2d}] extra={len(extra_addrs)} | instrs={len(res_65.instructions)} | blocks={len(res_65.blocks)} | cov={pct:.2f}% | ind={len(res_65.indirect_sites)} | ileg={len(res_65.illegal_sites)}")
         elif spec.cpu == "z80" and spec.bank_layout:
             assert rom_img_z80 is not None
             added, addrs = merge_missing_into_extra_24_z80(missing_path, extra_path, rom_img_z80, clear_missing=True)
@@ -350,7 +384,12 @@ def main(argv: list[str] | None = None) -> int:
             if added > 0:
                 print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(f"0x{a:04X}" for a in addrs))
 
-            extra_map_z = {a: c for a, c in load_addr_file(extra_path) if 0 <= a < len(main_rom)}
+            def _in_flat_rom(addr: int) -> bool:
+                if spec.rom_ranges is not None:
+                    return any(lo <= addr < hi for lo, hi in spec.rom_ranges)
+                return 0 <= addr < len(main_rom)
+
+            extra_map_z = {a: c for a, c in load_addr_file(extra_path) if _in_flat_rom(a)}
             if not args.no_harvest and (it == 1 or added > 0):
                 new_map_z = harvest_z80_entries(
                     main_rom,
@@ -358,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
                     noreturn_rst=spec.noreturn_rst,
                     opcodes=main_opcodes,
                     initial_seeds=spec.initial_seeds,
+                    rom_ranges=spec.rom_ranges,
+                    noreturn_calls=spec.noreturn_calls,
                 )
                 if new_map_z:
                     extra_map_z.update(new_map_z)
@@ -370,15 +411,17 @@ def main(argv: list[str] | None = None) -> int:
                 noreturn_rst=spec.noreturn_rst,
                 opcodes=main_opcodes,
                 initial_seeds=spec.initial_seeds,
+                noreturn_calls=spec.noreturn_calls,
             )
             transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
             write_report(res, out_dir / "analysis_report.txt", title=spec.title)
             (obj_dir).mkdir(parents=True, exist_ok=True)
-            (obj_dir / "extra_used.sha1").write_text(f"z80-flat-sharded-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+            (obj_dir / "extra_used.sha1").write_text(f"z80-flat-sharded-v2|{sha1_file(extra_path)}\n", encoding="utf-8")
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 
-            pct = (100.0 * res.covered_bytes / res.rom_size) if res.rom_size else 0.0
+            denom = sum(hi - lo for lo, hi in spec.rom_ranges) if spec.rom_ranges else res.rom_size
+            pct = (100.0 * res.covered_bytes / denom) if denom else 0.0
             print(f"[ITER {it:2d}] extra={len(extra_addrs)} | instrs={len(res.instructions)} | blocks={len(res.blocks)} | cov={pct:.2f}% | ileg={len(res.illegal_sites)}")
 
         hit_missing = False

@@ -23,6 +23,7 @@ void m6809_reset(M6809CPU *c) {
     c->irq_line = 0u;
     c->irq_hold = 0u;
     c->firq_line = 0u;
+    c->firq_hold = 0u;
     c->nmi_line = 0u;
     c->nmi_asserted = 0u;
     c->lds_encountered = 0u;
@@ -52,6 +53,12 @@ void m6809_hold_irq(M6809CPU *c) {
 
 void m6809_set_firq(M6809CPU *c, int asserted) {
     c->firq_line = asserted ? 1u : 0u;
+    c->firq_hold = 0u;
+}
+
+void m6809_hold_firq(M6809CPU *c) {
+    c->firq_line = 1u;
+    c->firq_hold = 1u;
 }
 
 void m6809_set_nmi(M6809CPU *c, int asserted) {
@@ -320,6 +327,10 @@ int m6809_check_irq(M6809CPU *c) {
             c->cc |= (uint8_t)(M6809_CC_I | M6809_CC_F);
         } else if (vec == M6809_VEC_FIRQ) {
             c->cc |= (uint8_t)(M6809_CC_I | M6809_CC_F);
+            if (c->firq_hold) {
+                c->firq_line = 0u;
+                c->firq_hold = 0u;
+            }
         } else {
             c->cc |= M6809_CC_I;
             if (c->irq_hold) {
@@ -345,6 +356,10 @@ int m6809_check_irq(M6809CPU *c) {
         c->cc &= (uint8_t)~M6809_CC_E;
         (void)m6809_push_regs(c, &c->s, 0x81u, 1);
         c->cc |= (uint8_t)(M6809_CC_I | M6809_CC_F);
+        if (c->firq_hold) {
+            c->firq_line = 0u;
+            c->firq_hold = 0u;
+        }
         c->pc = m6809_r16(c, M6809_VEC_FIRQ);
         c->cycles += 10u;
         return 1;

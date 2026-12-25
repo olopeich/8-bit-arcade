@@ -7,32 +7,33 @@
 #include "config.h"
 #include "game_api.h"
 
-static void apply_scenario_inputs(const GameDriver *drv, int frame, int is_play) {
+static void apply_scenario_inputs(const GameDriver *drv, int frame, int is_play, int coin_frame) {
     GameInputs in;
     memset(&in, 0, sizeof(in));
 
     if (is_play) {
-        if (frame >= 60 && frame <= 65) {
+        if (frame >= coin_frame && frame <= coin_frame + 5) {
             in.coin = 1;
         }
-        if (frame >= 90 && frame <= 95) {
+        if (frame >= coin_frame + 30 && frame <= coin_frame + 35) {
             in.start1 = 1;
         }
-        if (frame >= 180) {
-            int phase = ((frame - 180) / 30) % 4;
+        int act_start = coin_frame + 120;
+        if (frame >= act_start) {
+            int phase = ((frame - act_start) / 30) % 4;
             switch (phase) {
                 case 0: in.right = 1; break;
-                case 1: in.jump  = 1; break;
-                case 2: in.up    = 1; break;
-                case 3: in.left  = 1; break;
+                case 1: in.down  = 1; break;
+                case 2: in.left  = 1; break;
+                case 3: in.up    = 1; break;
             }
-            if (((frame - 180) % 45) < 6) {
+            if (((frame - act_start) % 45) < 6) {
                 in.jump = 1;
             }
-            if (drv->num_buttons >= 2 && ((frame - 180) % 60) < 6) {
+            if (drv->num_buttons >= 2 && ((frame - act_start) % 60) < 6) {
                 in.button2 = 1;
             }
-            if (drv->num_buttons >= 3 && ((frame - 180) % 75) < 6) {
+            if (drv->num_buttons >= 3 && ((frame - act_start) % 75) < 6) {
                 in.button3 = 1;
             }
         }
@@ -50,6 +51,7 @@ int main(int argc, char **argv) {
     const char *scenario = "attract";
     const char *dump_ppm = NULL;
     int is_play = 0;
+    int coin_frame = 60;
 
     if (argc >= 2) {
         max_frames = atoi(argv[1]);
@@ -78,6 +80,9 @@ int main(int argc, char **argv) {
     if (argc >= 6 && argv[5][0] != '\0') {
         dump_ppm = argv[5];
     }
+    if (argc >= 7 && atoi(argv[6]) > 0) {
+        coin_frame = atoi(argv[6]);
+    }
 
     const CpuHost *cpu = arcade_get_cpu_host();
     static DkongConfig cfg;
@@ -91,7 +96,7 @@ int main(int argc, char **argv) {
 
     uint64_t next_frame_cyc = 0;
     for (int frame = 0; frame < max_frames; frame++) {
-        apply_scenario_inputs(drv, frame, is_play);
+        apply_scenario_inputs(drv, frame, is_play, coin_frame);
         next_frame_cyc += drv->cycles_per_frame;
         cpu->run(next_frame_cyc);
         drv->audio_catchup(cpu->get_cycles());

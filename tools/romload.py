@@ -149,6 +149,100 @@ def _decrypt_sega_315_5010(raw: bytes) -> Tuple[bytes, bytes]:
     return bytes(data), bytes(opcodes)
 
 
+_SEGA_CRPT2_SWAPTABLE = (
+    (6, 4, 2, 0), (4, 6, 2, 0), (2, 4, 6, 0), (0, 4, 2, 6),
+    (6, 2, 4, 0), (6, 0, 2, 4), (6, 4, 0, 2), (2, 6, 4, 0),
+    (4, 2, 6, 0), (4, 6, 0, 2), (6, 0, 4, 2), (0, 6, 4, 2),
+    (4, 0, 6, 2), (0, 4, 6, 2), (6, 2, 0, 4), (2, 6, 0, 4),
+    (0, 6, 2, 4), (2, 0, 6, 4), (0, 2, 6, 4), (4, 2, 0, 6),
+    (2, 4, 0, 6), (4, 0, 2, 6), (2, 0, 4, 6), (0, 2, 4, 6),
+)
+
+_SEGA_315_5177_XOR = (
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,0x41,0x45,0x00,0x50,0x54,0x11,0x45,0x40,
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,0x41,0x45,0x00,0x50,0x54,0x11,0x45,0x40,
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,0x41,0x45,0x00,0x50,0x54,0x11,0x45,0x40,
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,0x41,0x45,0x00,0x50,0x54,0x11,0x45,0x40,
+    0x04,0x54,0x51,0x15,0x40,0x44,0x01,0x51,0x55,0x10,0x44,0x41,
+    0x05,0x55,0x50,0x14,
+)
+
+_SEGA_315_5177_SWAP = (
+    0,0,0,0,
+    1,1,1,1,1,
+    2,2,2,2,2,
+    3,3,3,3,
+    4,4,4,4,4,
+    5,5,5,5,5,
+    6,6,6,6,6,
+    7,7,7,7,7,
+    8,8,8,8,
+    9,9,9,9,9,
+    10,10,10,10,10,
+    11,11,11,11,11,
+    12,12,12,12,12,
+    13,13,
+    8,8,8,8,
+    9,9,9,9,9,
+    10,10,10,10,10,
+    11,11,11,11,
+    12,12,12,12,12,
+    13,13,13,13,13,
+    14,14,14,14,14,
+    15,15,15,15,15,
+    16,16,16,16,
+    17,17,17,17,17,
+    18,18,18,18,18,
+    19,19,19,19,19,
+    20,20,20,20,20,
+    21,21,
+)
+
+
+def _decrypt_sega_315_5177(raw: bytes) -> Tuple[bytes, bytes]:
+    """Decrypt Sega 315-5177 ROM (0x0000..0x7FFF) into (data_bytes, opcode_bytes)."""
+    data = bytearray(raw)
+    opcodes = bytearray(raw)
+    limit = min(0x8000, len(raw))
+    swaptbl = _SEGA_CRPT2_SWAPTABLE
+    xortbl = _SEGA_315_5177_XOR
+    swapidx = _SEGA_315_5177_SWAP
+    for addr in range(limit):
+        src = raw[addr]
+        row = (
+            (((addr >> 14) & 1) << 5)
+            | (((addr >> 12) & 1) << 4)
+            | (((addr >> 9) & 1) << 3)
+            | (((addr >> 6) & 1) << 2)
+            | (((addr >> 3) & 1) << 1)
+            | (addr & 1)
+        )
+        base = src & 0xAA
+        t_op = swaptbl[swapidx[2 * row]]
+        opcodes[addr] = (
+            base
+            | (((src >> t_op[0]) & 1) << 6)
+            | (((src >> t_op[1]) & 1) << 4)
+            | (((src >> t_op[2]) & 1) << 2)
+            | ((src >> t_op[3]) & 1)
+        ) ^ xortbl[2 * row]
+        t_da = swaptbl[swapidx[2 * row + 1]]
+        data[addr] = (
+            base
+            | (((src >> t_da[0]) & 1) << 6)
+            | (((src >> t_da[1]) & 1) << 4)
+            | (((src >> t_da[2]) & 1) << 2)
+            | ((src >> t_da[3]) & 1)
+        ) ^ xortbl[2 * row + 1]
+    return bytes(data), bytes(opcodes)
+
+
 def _decrypt_commando(raw: bytes) -> bytes:
     """Decrypt Commando main CPU opcodes per MAME commando.cpp:1048-1059."""
     opcodes = bytearray(len(raw))
@@ -182,6 +276,10 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
 
     if spec.decrypt == "sega_315_5010" and "maincpu" in regions:
         dec_data, dec_ops = _decrypt_sega_315_5010(regions["maincpu"])
+        regions["maincpu"] = dec_data
+        regions["maincpu_opcodes"] = dec_ops
+    elif spec.decrypt == "sega_315_5177" and "maincpu" in regions:
+        dec_data, dec_ops = _decrypt_sega_315_5177(regions["maincpu"])
         regions["maincpu"] = dec_data
         regions["maincpu_opcodes"] = dec_ops
     elif spec.decrypt == "commando" and "maincpu" in regions:

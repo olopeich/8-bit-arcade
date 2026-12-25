@@ -1,0 +1,2 @@
+# Bagman (Valadon Automation, 1982) extra Z80 entry points
+# Initial static analysis covers 62.63% with 0 indirect jumps and 0 illegal opcodes.
