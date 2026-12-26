@@ -225,7 +225,7 @@ static void bm_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_bagman_driver = {
     .id                  = "bagman",
     .title               = "Bagman (Valadon Automation)",
-    .default_cfg         = "cfg/bagman.cfg",
+    .default_cfg         = "games/bagman/bagman.cfg",
     .default_rom_dir     = "rom/bagman",
     .default_missing     = "faltantes_bagman.txt",
     .default_quicksave   = "quicksave_bagman.bin",

@@ -252,7 +252,7 @@ static void ddragon_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_ddragon_driver = {
     .id                  = "ddragon",
     .title               = "Double Dragon (World set 1)",
-    .default_cfg         = "cfg/ddragon.cfg",
+    .default_cfg         = "games/ddragon/ddragon.cfg",
     .default_rom_dir     = "rom/ddragon",
     .default_missing     = "faltantes_ddragon.txt",
     .default_quicksave   = "quicksave_ddragon.bin",

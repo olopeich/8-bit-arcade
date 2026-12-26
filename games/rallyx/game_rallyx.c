@@ -210,7 +210,7 @@ static void rx_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_rallyx_driver = {
     .id                  = "rallyx",
     .title               = "Rally-X (Namco)",
-    .default_cfg         = "cfg/rallyx.cfg",
+    .default_cfg         = "games/rallyx/rallyx.cfg",
     .default_rom_dir     = "rom/rallyx",
     .default_missing     = "faltantes_rallyx.txt",
     .default_quicksave   = "quicksave_rallyx.bin",

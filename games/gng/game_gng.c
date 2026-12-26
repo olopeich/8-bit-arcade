@@ -335,7 +335,7 @@ static void gng_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_gng_driver = {
     .id                  = "gng",
     .title               = "Ghosts'n Goblins (World? set 2)",
-    .default_cfg         = "cfg/gng.cfg",
+    .default_cfg         = "games/gng/gng.cfg",
     .default_rom_dir     = "rom/gng",
     .default_missing     = "faltantes_gng.txt",
     .default_quicksave   = "quicksave_gng.bin",

@@ -18,6 +18,7 @@ typedef enum {
     DK_ACT_START2,
     DK_ACT_BTN2,
     DK_ACT_BTN3,
+    DK_ACT_QUIT,
     DK_ACT_COUNT
 } DkongAction;
 
@@ -109,6 +110,7 @@ int         dkong_config_save_ex3(const DkongConfig *cfg, const char *path, cons
                                   const char *btn3_label, int has_difficulty, int has_overclock);
 uint8_t     dkong_config_dsw0(const DkongConfig *cfg);
 int         dkong_is_reserved_vk(uint32_t vk);
+int         dkong_is_reserved_vk_for_action(int action, uint32_t vk);
 const char *dkong_action_key(int action);
 const char *dkong_action_label(int action);
 void        dkong_bind_to_name(InputBinding b, char *out, int out_size);

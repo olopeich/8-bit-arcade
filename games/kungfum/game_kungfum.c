@@ -230,7 +230,7 @@ static void kungfum_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_kungfum_driver = {
     .id                  = "kungfum",
     .title               = "Kung-Fu Master (World, Irem 1984)",
-    .default_cfg         = "cfg/kungfum.cfg",
+    .default_cfg         = "games/kungfum/kungfum.cfg",
     .default_rom_dir     = "rom/kungfum",
     .default_missing     = "faltantes_kungfum.txt",
     .default_quicksave   = "quicksave_kungfum.bin",

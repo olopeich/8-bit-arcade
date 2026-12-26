@@ -59,6 +59,7 @@ static const char *const k_action_keys[DK_ACT_COUNT] = {
     "ctrl_start2",
     "ctrl_button2",
     "ctrl_button3",
+    "ctrl_quit",
 };
 
 static const char *const k_action_labels[DK_ACT_COUNT] = {
@@ -72,6 +73,7 @@ static const char *const k_action_labels[DK_ACT_COUNT] = {
     "Start 2P",
     "Button 2",
     "Button 3",
+    "Quit to Launcher",
 };
 
 static const char *const k_action_comments[DK_ACT_COUNT] = {
@@ -85,6 +87,7 @@ static const char *const k_action_comments[DK_ACT_COUNT] = {
     "Start 2-player game",
     "Secondary action (e.g. jump / button 2)",
     "Tertiary action (e.g. kick / button 3)",
+    "Quit game / return to launcher",
 };
 
 const char *dkong_action_key(int action) {
@@ -113,6 +116,13 @@ int dkong_is_reserved_vk(uint32_t vk) {
         default:
             return 0;
     }
+}
+
+int dkong_is_reserved_vk_for_action(int action, uint32_t vk) {
+    if (action == DK_ACT_QUIT && vk == VK_ESCAPE) {
+        return 0;
+    }
+    return dkong_is_reserved_vk(vk);
 }
 
 static int str_eq_ci(const char *a, const char *b) {
@@ -397,6 +407,7 @@ void dkong_config_defaults(DkongConfig *cfg) {
     set_default_bind(&cfg->actions[DK_ACT_START2], BIND_KEY, '2',      BIND_NONE, 0);
     set_default_bind(&cfg->actions[DK_ACT_BTN2],   BIND_KEY, 'X',      BIND_XPAD, XPAD_B);
     set_default_bind(&cfg->actions[DK_ACT_BTN3],   BIND_KEY, 'C',      BIND_XPAD, XPAD_X);
+    set_default_bind(&cfg->actions[DK_ACT_QUIT],   BIND_KEY, VK_ESCAPE, BIND_NONE, 0);
 }
 
 uint8_t dkong_config_dsw0(const DkongConfig *cfg) {
@@ -423,7 +434,7 @@ uint8_t dkong_config_dsw0(const DkongConfig *cfg) {
     return dsw;
 }
 
-static void parse_action_value(ActionBinds *ab, const char *key, const char *val) {
+static void parse_action_value(ActionBinds *ab, int action, const char *key, const char *val) {
     char copy[128];
     snprintf(copy, sizeof(copy), "%s", val);
 
@@ -435,7 +446,7 @@ static void parse_action_value(ActionBinds *ab, const char *key, const char *val
         InputBinding b;
         if (!name_to_bind(tok, &b)) {
             fprintf(stderr, "[CFG] Unknown binding for '%s': '%s'\n", key, trim_ws(tok));
-        } else if (b.kind == BIND_KEY && dkong_is_reserved_vk(b.code)) {
+        } else if (b.kind == BIND_KEY && dkong_is_reserved_vk_for_action(action, b.code)) {
             char name[32];
             dkong_bind_to_name(b, name, (int)sizeof(name));
             fprintf(stderr,
@@ -571,7 +582,7 @@ int dkong_config_load(DkongConfig *cfg, const char *path) {
             int matched = 0;
             for (int a = 0; a < DK_ACT_COUNT; a++) {
                 if (str_eq_ci(key, k_action_keys[a])) {
-                    parse_action_value(&cfg->actions[a], key, val);
+                    parse_action_value(&cfg->actions[a], a, key, val);
                     matched = 1;
                     break;
                 }
@@ -722,7 +733,7 @@ int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *
     }
 
     fprintf(fp, "\n# --- Fixed Application Hotkeys (NON-redefinable) ---\n");
-    fprintf(fp, "# ESC          : Quit\n");
+    fprintf(fp, "# (Quit is configurable above via ctrl_quit; default: KEY_ESC)\n");
     fprintf(fp, "# P            : Pause / resume\n");
     fprintf(fp, "# M            : Mute / unmute audio\n");
     fprintf(fp, "# F2           : Hard reset\n");

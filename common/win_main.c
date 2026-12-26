@@ -54,6 +54,7 @@ static char     g_wizard_text[1024];
 
 static HWND            g_hwnd = NULL;
 static int             g_running = 1;
+static int             g_quit_armed = 0;
 static int             g_paused = 0;
 static int             g_fullscreen = 0;
 static int             g_has_focus = 1;
@@ -240,6 +241,16 @@ static int load_state(const char *path, uint64_t *out_remain_cyc, int restore_wi
 
 static void update_inputs(void) {
     dkong_pad_poll(&g_pad);
+    if (g_hwnd && GetForegroundWindow() == g_hwnd) {
+        int quit_now = (g_cfg.actions[DK_ACT_QUIT].count > 0)
+                           ? dkong_action_pressed(&g_cfg, DK_ACT_QUIT, g_keys, &g_pad)
+                           : (g_keys[VK_ESCAPE] != 0);
+        if (!quit_now) {
+            g_quit_armed = 1;
+        } else if (g_quit_armed) {
+            g_running = 0;
+        }
+    }
     GameInputs in;
     in.right   = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_RIGHT,  g_keys, &g_pad);
     in.left    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_LEFT,   g_keys, &g_pad);
@@ -408,10 +419,6 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (!repeat) {
-                if (wp == VK_ESCAPE) {
-                    g_running = 0;
-                    return 0;
-                }
                 if (wp == 'P') {
                     g_paused = !g_paused;
                     if (g_paused) {
@@ -528,6 +535,9 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
             continue;
         }
         if (a == DK_ACT_BTN3 && g_drv->num_buttons < 3) {
+            continue;
+        }
+        if (a == DK_ACT_QUIT) {
             continue;
         }
         active_acts[active_count++] = a;
@@ -722,7 +732,6 @@ int main(int argc, char **argv) {
     int cli_overclock = -1;
     int test_frames = 0;
     int force_setup = 0;
-    int no_wizard = 0;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--rom-dir") == 0 && i + 1 < argc) {
@@ -732,7 +741,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--setup") == 0) {
             force_setup = 1;
         } else if (strcmp(argv[i], "--no-wizard") == 0) {
-            no_wizard = 1;
+            /* Legacy no-op: wizard now runs only with --setup */
         } else if (strcmp(argv[i], "--missing") == 0 && i + 1 < argc) {
             missing_path = argv[++i];
         } else if (strcmp(argv[i], "--save-on-missing") == 0 && i + 1 < argc) {
@@ -784,7 +793,7 @@ int main(int argc, char **argv) {
     int start_fullscreen = (cli_fullscreen >= 0) ? cli_fullscreen : g_cfg.fullscreen;
     g_crt_mode = (cli_crt >= 0) ? cli_crt : g_cfg.crt;
     int audio_on = cli_no_audio ? 0 : g_cfg.audio;
-    int run_wizard = force_setup || (!cfg_existed && !no_wizard && test_frames == 0 && resume_path == NULL);
+    int run_wizard = force_setup;
 
     if (!cfg_existed) {
         printf("[CFG] '%s' does not exist; creating with default values.\n", cfg_path);
@@ -972,6 +981,7 @@ int main(int argc, char **argv) {
     uint64_t total_frames = 0;
     int fps_frames = 0;
     int exit_code = 0;
+    g_quit_armed = 0;
 
     while (g_running) {
         pump_messages();

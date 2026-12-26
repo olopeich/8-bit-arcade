@@ -198,7 +198,7 @@ static void ck2_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_ckongpt2_driver = {
     .id                = "ckongpt2",
     .title             = "Crazy Kong Part II (Falcon)",
-    .default_cfg       = "cfg/ckongpt2.cfg",
+    .default_cfg       = "games/ckongpt2/ckongpt2.cfg",
     .default_rom_dir   = "rom/ckongpt2",
     .default_missing   = "faltantes_ckongpt2.txt",
     .default_quicksave = "quicksave_ckongpt2.bin",

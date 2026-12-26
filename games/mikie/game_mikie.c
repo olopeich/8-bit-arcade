@@ -238,7 +238,7 @@ static void mk_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_mikie_driver = {
     .id                  = "mikie",
     .title               = "Mikie (Konami)",
-    .default_cfg         = "cfg/mikie.cfg",
+    .default_cfg         = "games/mikie/mikie.cfg",
     .default_rom_dir     = "rom/mikie",
     .default_missing     = "faltantes_mikie.txt",
     .default_quicksave   = "quicksave_mikie.bin",

@@ -239,7 +239,7 @@ static void ih_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_ironhors_driver = {
     .id                  = "ironhors",
     .title               = "Iron Horse (Konami, version H)",
-    .default_cfg         = "cfg/ironhors.cfg",
+    .default_cfg         = "games/ironhors/ironhors.cfg",
     .default_rom_dir     = "rom/ironhors",
     .default_missing     = "faltantes_ironhors.txt",
     .default_quicksave   = "quicksave_ironhors.bin",

@@ -199,7 +199,7 @@ static void ck_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_ckong_driver = {
     .id                = "ckong",
     .title             = "Crazy Kong (Kyoei / Falcon)",
-    .default_cfg       = "cfg/ckong.cfg",
+    .default_cfg       = "games/ckong/ckong.cfg",
     .default_rom_dir   = "rom/ckong",
     .default_missing   = "faltantes_ckong.txt",
     .default_quicksave = "quicksave_ckong.bin",

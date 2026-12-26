@@ -200,7 +200,7 @@ static void dkjr_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_dkongjr_driver = {
     .id                  = "dkongjr",
     .title               = "Donkey Kong Jr. (US set F-2)",
-    .default_cfg         = "cfg/dkongjr.cfg",
+    .default_cfg         = "games/dkongjr/dkongjr.cfg",
     .default_rom_dir     = "rom/dkongjr",
     .default_missing     = "faltantes_dkongjr.txt",
     .default_quicksave   = "quicksave_dkongjr.bin",

@@ -26,10 +26,20 @@ if not exist "%PY_EXE%" (
     )
 )
 
-"%PY_EXE%" build.py --menu --run --auto-relaunch %*
+"%PY_EXE%" tools\build.py --ensure-toolchain
+if errorlevel 1 goto :toolchain_err
+
+"%PY_EXE%" tools\launcher.py %*
 if not errorlevel 1 exit /b 0
 set "RC=%errorlevel%"
 echo.
-echo [ERROR] Build or execution exited with error (%RC%).
+echo [ERROR] Launcher exited with error (%RC%).
+pause
+exit /b %RC%
+
+:toolchain_err
+set "RC=%errorlevel%"
+echo.
+echo [ERROR] Could not prepare C compiler toolchain (%RC%).
 pause
 exit /b %RC%

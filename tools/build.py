@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
-_ROOT = Path(__file__).resolve().parent
+_ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
@@ -1160,6 +1160,7 @@ def build_exe(
 
     relinked = False
     if rebuilt_count > 0 or not exe_path.exists():
+        exe_path.parent.mkdir(parents=True, exist_ok=True)
         objs = [str(obj) for _, obj, _ in units]
         link_cmd = [str(gcc), *objs, "-o", str(exe_path), "-luser32", "-lgdi32", "-lwinmm", "-lm"]
         if gui:
@@ -1213,6 +1214,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rom-dir", default=None, help="Override ROM folder or .zip path")
     parser.add_argument("--rom-extract-dir", default=None, help="Override destination folder when extracting from .zip")
     parser.add_argument("--no-auto-toolchain", action="store_true", help="Do not download w64devkit automatically if gcc.exe is missing")
+    parser.add_argument("--ensure-toolchain", action="store_true", help="Ensure w64devkit is installed in toolchain/ and exit")
     parser.add_argument("--extra", default=None, help="Override extra entries file path")
     parser.add_argument("--missing", default=None, help="Override missing jump targets log path")
     parser.add_argument("--state-file", default=None, help="Override save-state file for auto-resume")
@@ -1239,6 +1241,10 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             print(f"[ERROR] Failed to install w64devkit automatically: {exc}", file=sys.stderr)
             return 1
+
+    if args.ensure_toolchain:
+        print(f"[OK] Toolchain ready: {gcc}")
+        return 0
 
     if args.game:
         spec = get_game_spec(args.game)
@@ -1284,6 +1290,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd = [
             str(exe_path.resolve()),
             "--rom-dir", str(runtime_rom_dir),
+            "--config", str(spec.effective_cfg_path),
+            "--no-wizard",
             "--missing", str(missing_path),
             "--save-on-missing", str(state_path),
         ]

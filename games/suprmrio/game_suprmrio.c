@@ -220,7 +220,7 @@ static void sm_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_suprmrio_driver = {
     .id                  = "suprmrio",
     .title               = "Vs. Super Mario Bros.",
-    .default_cfg         = "cfg/suprmrio.cfg",
+    .default_cfg         = "games/suprmrio/suprmrio.cfg",
     .default_rom_dir     = "rom/suprmrio",
     .default_missing     = "faltantes_suprmrio.txt",
     .default_quicksave   = "quicksave_suprmrio.bin",

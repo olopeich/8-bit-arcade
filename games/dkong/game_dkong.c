@@ -187,7 +187,7 @@ static void dk_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_dkong_driver = {
     .id                = "dkong",
     .title             = "Donkey Kong (US set 1)",
-    .default_cfg       = "cfg/dkong.cfg",
+    .default_cfg       = "games/dkong/dkong.cfg",
     .default_rom_dir   = "rom/dkong",
     .default_missing   = "faltantes_dkong.txt",
     .default_quicksave = "quicksave_dkong.bin",

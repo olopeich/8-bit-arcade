@@ -20,11 +20,11 @@ import time
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
-_ROOT = Path(__file__).resolve().parent
+_ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from build import (
+from tools.build import (
     build_m6809_rom_image,
     build_m6809_rom_image_for,
     build_z80_rom_image,

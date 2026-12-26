@@ -243,7 +243,7 @@ static void blktiger_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_blktiger_driver = {
     .id                  = "blktiger",
     .title               = "Black Tiger (US, Capcom 1987)",
-    .default_cfg         = "cfg/blktiger.cfg",
+    .default_cfg         = "games/blktiger/blktiger.cfg",
     .default_rom_dir     = "rom/blktiger",
     .default_missing     = "faltantes_blktiger.txt",
     .default_quicksave   = "quicksave_blktiger.bin",

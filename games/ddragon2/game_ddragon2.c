@@ -240,7 +240,7 @@ static void ddragon2_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_ddragon2_driver = {
     .id                  = "ddragon2",
     .title               = "Double Dragon II: The Revenge (World)",
-    .default_cfg         = "cfg/ddragon2.cfg",
+    .default_cfg         = "games/ddragon2/ddragon2.cfg",
     .default_rom_dir     = "rom/ddragon2",
     .default_missing     = "faltantes_ddragon2.txt",
     .default_quicksave   = "quicksave_ddragon2.bin",

@@ -200,7 +200,7 @@ static void px_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_phoenix_driver = {
     .id                  = "phoenix",
     .title               = "Phoenix (Amstar)",
-    .default_cfg         = "cfg/phoenix.cfg",
+    .default_cfg         = "games/phoenix/phoenix.cfg",
     .default_rom_dir     = "rom/phoenix",
     .default_missing     = "faltantes_phoenix.txt",
     .default_quicksave   = "quicksave_phoenix.bin",

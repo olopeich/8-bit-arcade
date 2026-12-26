@@ -313,7 +313,7 @@ static void xsleena_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_xsleena_driver = {
     .id                = "xsleena",
     .title             = "Xain'd Sleena (World)",
-    .default_cfg       = "cfg/xsleena.cfg",
+    .default_cfg       = "games/xsleena/xsleena.cfg",
     .default_rom_dir   = "rom/xsleena",
     .default_missing   = "faltantes_xsleena.txt",
     .default_quicksave = "quicksave_xsleena.bin",

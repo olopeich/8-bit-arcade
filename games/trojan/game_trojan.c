@@ -234,7 +234,7 @@ static void trojan_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_trojan_driver = {
     .id                  = "trojan",
     .title               = "Trojan (US set 1, Capcom 1986)",
-    .default_cfg         = "cfg/trojan.cfg",
+    .default_cfg         = "games/trojan/trojan.cfg",
     .default_rom_dir     = "rom/trojan",
     .default_missing     = "faltantes_trojan.txt",
     .default_quicksave   = "quicksave_trojan.bin",

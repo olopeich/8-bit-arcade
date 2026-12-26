@@ -253,7 +253,7 @@ static void gberet_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_gberet_driver = {
     .id                  = "gberet",
     .title               = "Green Beret (Konami GX577)",
-    .default_cfg         = "cfg/gberet.cfg",
+    .default_cfg         = "games/gberet/gberet.cfg",
     .default_rom_dir     = "rom/gberet",
     .default_missing     = "faltantes_gberet.txt",
     .default_quicksave   = "quicksave_gberet.bin",

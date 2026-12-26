@@ -314,7 +314,7 @@ static void wboy_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_wboy_driver = {
     .id                  = "wboy",
     .title               = "Wonder Boy (set 1, 315-5177)",
-    .default_cfg         = "cfg/wboy.cfg",
+    .default_cfg         = "games/wboy/wboy.cfg",
     .default_rom_dir     = "rom/wboy",
     .default_missing     = "faltantes_wboy.txt",
     .default_quicksave   = "quicksave_wboy.bin",

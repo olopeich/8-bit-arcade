@@ -251,7 +251,7 @@ static void dr_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_dorunrun_driver = {
     .id                  = "dorunrun",
     .title               = "Do! Run Run (Universal)",
-    .default_cfg         = "cfg/dorunrun.cfg",
+    .default_cfg         = "games/dorunrun/dorunrun.cfg",
     .default_rom_dir     = "rom/dorunrun",
     .default_missing     = "faltantes_dorunrun.txt",
     .default_quicksave   = "quicksave_dorunrun.bin",

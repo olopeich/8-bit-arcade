@@ -240,7 +240,7 @@ static void contra_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_contra_driver = {
     .id                  = "contra",
     .title               = "Contra (US / Asia, set 1)",
-    .default_cfg         = "cfg/contra.cfg",
+    .default_cfg         = "games/contra/contra.cfg",
     .default_rom_dir     = "rom/contra",
     .default_missing     = "faltantes_contra.txt",
     .default_quicksave   = "quicksave_contra.bin",

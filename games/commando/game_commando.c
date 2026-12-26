@@ -240,7 +240,7 @@ static void commando_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_commando_driver = {
     .id                  = "commando",
     .title               = "Commando (World, Capcom 1985)",
-    .default_cfg         = "cfg/commando.cfg",
+    .default_cfg         = "games/commando/commando.cfg",
     .default_rom_dir     = "rom/commando",
     .default_missing     = "faltantes_commando.txt",
     .default_quicksave   = "quicksave_commando.bin",

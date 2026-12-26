@@ -311,7 +311,7 @@ static void pengo_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_pengo_driver = {
     .id                  = "pengo",
     .title               = "Pengo (Japan, 315-5010, rev C)",
-    .default_cfg         = "cfg/pengo.cfg",
+    .default_cfg         = "games/pengo/pengo.cfg",
     .default_rom_dir     = "rom/pengo",
     .default_missing     = "faltantes_pengo.txt",
     .default_quicksave   = "quicksave_pengo.bin",

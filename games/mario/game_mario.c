@@ -211,7 +211,7 @@ static void mb_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_mario_driver = {
     .id                  = "mario",
     .title               = "Mario Bros. (US, revision G)",
-    .default_cfg         = "cfg/mario.cfg",
+    .default_cfg         = "games/mario/mario.cfg",
     .default_rom_dir     = "rom/mario",
     .default_missing     = "faltantes_mario.txt",
     .default_quicksave   = "quicksave_mario.bin",

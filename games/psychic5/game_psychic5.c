@@ -235,7 +235,7 @@ static void psychic5_print_test_stats(uint64_t frames, double elapsed) {
 static const GameDriver g_psychic5_driver = {
     .id                  = "psychic5",
     .title               = "Psychic 5 (Japan, Jaleco 1987)",
-    .default_cfg         = "cfg/psychic5.cfg",
+    .default_cfg         = "games/psychic5/psychic5.cfg",
     .default_rom_dir     = "rom/psychic5",
     .default_missing     = "faltantes_psychic5.txt",
     .default_quicksave   = "quicksave_psychic5.bin",
