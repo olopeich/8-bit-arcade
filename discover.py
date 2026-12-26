@@ -35,7 +35,12 @@ from build import (
 )
 from tools.analyze import analyze, load_addr_file, merge_missing_into_extra, save_extra_entries
 from tools.games import GAMES, GameSpec, get_game_spec
-from tools.harvest import harvest_m6809_entries, harvest_z80_banked_entries, harvest_z80_entries
+from tools.harvest import (
+    harvest_m6502_entries,
+    harvest_m6809_entries,
+    harvest_z80_banked_entries,
+    harvest_z80_entries,
+)
 from tools.m6809_analyze import (
     analyze_m6809,
     fmt_key,
@@ -321,7 +326,19 @@ def main(argv: list[str] | None = None) -> int:
             added, addrs = merge_missing_into_extra_range(missing_path, extra_path, rom_base, rom_end, clear_missing=True)
             if added > 0:
                 print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(f"0x{a:04X}" for a in addrs))
-            extra_addrs = [a for a, _ in load_addr_file(extra_path) if rom_base <= a < rom_end] if extra_path.exists() else []
+            extra_map_65 = {a: c for a, c in load_addr_file(extra_path) if rom_base <= a < rom_end} if extra_path.exists() else {}
+            if not args.no_harvest and (it == 1 or added > 0):
+                new_map_65 = harvest_m6502_entries(
+                    main_rom,
+                    extra_map_65,
+                    rom_base=rom_base,
+                    noreturn_calls=spec.noreturn_calls,
+                )
+                if new_map_65:
+                    extra_map_65.update(new_map_65)
+                    save_extra_entries(extra_path, extra_map_65)
+                    print(f"[ITER {it:2d}] Harvested +{len(new_map_65)} static jump-table entries")
+            extra_addrs = sorted(extra_map_65.keys())
             res_65 = analyze_m6502(
                 main_rom,
                 rom_base=rom_base,
@@ -331,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             transpile_m6502(res_65, out_dir=out_dir, prefix="m6502_gen", func_name="game_m6502_run")
             write_m6502_report(res_65, out_dir / "analysis_report.txt", title=spec.title)
             obj_dir.mkdir(parents=True, exist_ok=True)
-            (obj_dir / "extra_used.sha1").write_text(f"m6502-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+            (obj_dir / "extra_used.sha1").write_text(f"m6502-v2|{sha1_file(extra_path)}\n", encoding="utf-8")
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 
@@ -354,6 +371,7 @@ def main(argv: list[str] | None = None) -> int:
                     bank_write_addr=spec.bank_write_addr,
                     bank_shift=spec.bank_shift,
                     bank_mask=spec.bank_mask,
+                    noreturn_calls=spec.noreturn_calls,
                 )
                 if new_map_zb:
                     extra_map_zb.update(new_map_zb)
@@ -369,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
                 bank_write_addr=spec.bank_write_addr,
                 bank_shift=spec.bank_shift,
                 bank_mask=spec.bank_mask,
+                noreturn_calls=spec.noreturn_calls,
             )
             transpile_z80_banked(res_zb, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
             write_z80_banked_report(res_zb, out_dir / "analysis_report.txt", title=spec.title)

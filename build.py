@@ -23,7 +23,12 @@ if str(_ROOT) not in sys.path:
 
 from tools.analyze import analyze, load_addr_file, merge_missing_into_extra, save_extra_entries
 from tools.games import GAME_ORDER, GAMES, GameSpec, get_game_spec
-from tools.harvest import harvest_m6809_entries, harvest_z80_banked_entries, harvest_z80_entries
+from tools.harvest import (
+    harvest_m6502_entries,
+    harvest_m6809_entries,
+    harvest_z80_banked_entries,
+    harvest_z80_entries,
+)
 from tools.m6803_analyze import analyze_m6803
 from tools.m6803_transpile import transpile_m6803, write_m6803_report
 from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
@@ -380,7 +385,7 @@ def ensure_generated_c(
         gen_c = out_dir / "m6502_gen.c"
         extra_stamp = obj_dir / "extra_used.sha1"
         extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-        stamp_val = f"m6502-v1|{extra_hash}"
+        stamp_val = f"m6502-v2|{extra_hash}"
 
         need_gen = (
             force_harvest
@@ -392,9 +397,36 @@ def ensure_generated_c(
         if not need_gen:
             return False, added_count
 
-        extra_addrs = [
-            a for a, _ in load_addr_file(extra_path) if rom_base <= a < rom_end
-        ] if extra_path.exists() else []
+        existing_map = {
+            a: c for a, c in load_addr_file(extra_path) if rom_base <= a < rom_end
+        } if extra_path.exists() else {}
+        if auto_harvest:
+            new_map = harvest_m6502_entries(
+                main_rom,
+                existing_map,
+                rom_base=rom_base,
+                noreturn_calls=spec.noreturn_calls,
+            )
+            if new_map:
+                existing_map.update(new_map)
+                save_extra_entries(extra_path, existing_map)
+                added_count += len(new_map)
+                extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+                stamp_val = f"m6502-v2|{extra_hash}"
+                print(
+                    f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
+                )
+            elif force_harvest:
+                print(f"[HARVEST] ({spec.id}) No new static jump-table entries found.")
+                if (
+                    gen_h.exists()
+                    and gen_c.exists()
+                    and extra_stamp.exists()
+                    and extra_stamp.read_text(encoding="utf-8").strip() == stamp_val
+                ):
+                    return False, added_count
+
+        extra_addrs = sorted(existing_map.keys())
         res = analyze_m6502(
             main_rom,
             rom_base=rom_base,
@@ -526,6 +558,7 @@ def ensure_generated_c(
                 bank_write_addr=spec.bank_write_addr,
                 bank_shift=spec.bank_shift,
                 bank_mask=spec.bank_mask,
+                noreturn_calls=spec.noreturn_calls,
             )
             if new_map:
                 existing_map.update(new_map)
@@ -556,6 +589,7 @@ def ensure_generated_c(
             bank_write_addr=spec.bank_write_addr,
             bank_shift=spec.bank_shift,
             bank_mask=spec.bank_mask,
+            noreturn_calls=spec.noreturn_calls,
         )
         transpile_z80_banked(res_z, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run")
         write_z80_banked_report(res_z, out_dir / "analysis_report.txt", title=spec.title)

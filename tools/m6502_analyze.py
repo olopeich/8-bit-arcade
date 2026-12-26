@@ -71,6 +71,7 @@ def analyze_m6502(
     rom_base: int = 0x8000,
     extra_entries: Iterable[int] = (),
     noreturn_calls: Iterable[int] = (),
+    include_vectors: bool = True,
 ) -> M6502AnalysisResult:
     rom_base &= 0xFFFF
     rom_end = min(0x10000, rom_base + len(rom_bytes))
@@ -85,11 +86,12 @@ def analyze_m6502(
 
     seed_set: Set[int] = set()
     # Hardware vectors: NMI ($FFFA), RESET ($FFFC), IRQ/BRK ($FFFE)
-    for vec in (0xFFFA, 0xFFFC, 0xFFFE):
-        if vec + 1 < rom_end and vec >= rom_base:
-            addr = mem_b[vec] | (mem_b[vec + 1] << 8)
-            if in_rom(addr):
-                seed_set.add(addr)
+    if include_vectors:
+        for vec in (0xFFFA, 0xFFFC, 0xFFFE):
+            if vec + 1 < rom_end and vec >= rom_base:
+                addr = mem_b[vec] | (mem_b[vec + 1] << 8)
+                if in_rom(addr):
+                    seed_set.add(addr)
 
     for e in extra_entries:
         ea = e & 0xFFFF
@@ -110,6 +112,7 @@ def analyze_m6502(
 
     while work:
         pc = work.popleft()
+        prev_ins: M6502Instr | None = None
         while in_rom(pc) and pc not in visited:
             visited.add(pc)
             ins = decode_m6502(mem_b, pc)
@@ -146,9 +149,34 @@ def analyze_m6502(
                         work.append(ins.target)
                 else:
                     res.external_targets.add(ins.target)
+                always_taken = False
+                if prev_ins is not None:
+                    if (
+                        ins.mnemonic == "BNE"
+                        and prev_ins.mnemonic in ("LDA", "LDX", "LDY")
+                        and prev_ins.mode == "imm"
+                        and prev_ins.operand not in (None, 0)
+                    ):
+                        always_taken = True
+                    elif (
+                        ins.mnemonic == "BEQ"
+                        and prev_ins.mnemonic in ("LDA", "LDX", "LDY")
+                        and prev_ins.mode == "imm"
+                        and prev_ins.operand == 0
+                    ):
+                        always_taken = True
+                    elif ins.mnemonic == "BCC" and prev_ins.mnemonic == "CLC":
+                        always_taken = True
+                    elif ins.mnemonic == "BCS" and prev_ins.mnemonic == "SEC":
+                        always_taken = True
+                    elif ins.mnemonic == "BVC" and prev_ins.mnemonic == "CLV":
+                        always_taken = True
+                if always_taken:
+                    break
                 if in_rom(next_pc):
                     block_starts.add(next_pc)
                 pc = next_pc
+                prev_ins = ins
                 continue
 
             if ins.flow == "call":
@@ -165,6 +193,7 @@ def analyze_m6502(
                 if in_rom(next_pc):
                     block_starts.add(next_pc)
                 pc = next_pc
+                prev_ins = ins
                 continue
 
             if ins.mnemonic in _BLOCK_SPLIT_AFTER:
@@ -172,6 +201,7 @@ def analyze_m6502(
                     block_starts.add(next_pc)
 
             pc = next_pc
+            prev_ins = ins
 
     res.block_starts = {a for a in block_starts if a in res.instructions}
 

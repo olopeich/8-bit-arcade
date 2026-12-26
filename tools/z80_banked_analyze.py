@@ -349,9 +349,11 @@ def analyze_z80_banked(
     bank_write_addr: Optional[int] = None,
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
+    noreturn_calls: Optional[Iterable[int]] = None,
 ) -> Z80BankedAnalysisResult:
     """Perform bank-aware recursive-descent Z80 CFG discovery."""
     nr_rst = set(noreturn_rst) if noreturn_rst is not None else set()
+    nr_calls = set(noreturn_calls) if noreturn_calls is not None else set()
     seeds_set: Set[int] = set()
 
     base_seeds = initial_seeds if initial_seeds is not None else (0x0000, 0x0038)
@@ -509,6 +511,9 @@ def analyze_z80_banked(
                         pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-12:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
+                    if fl == "call" and ins.target in nr_calls:
+                        add_indirect(cur_key, f"CALL 0x{ins.target:04X} (inline jump table)")
+                        break
                     if rom_img.is_rom_key(next_key):
                         if fl == "call":
                             record_cont_recent(next_key, recent)

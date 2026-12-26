@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from .analyze import analyze
+from .m6502_analyze import analyze_m6502
+from .m6502_dec import M6502Instr, decode_m6502
 from .m6809_analyze import M6809RomImage, analyze_m6809, fmt_key, make_key, split_key
 from .m6809_dec import decode_m6809
 from .z80_banked_analyze import (
@@ -134,7 +136,8 @@ def harvest_z80_entries(
             if not (has_jp_hl and has_add_hl):
                 continue
             mnems = [i.mnemonic for i in blk]
-            if any(m == "POP HL" for m in mnems):
+            has_ret = any(i.flow in ("ret", "cond_ret") for i in blk)
+            if any(m in ("POP HL", "EX (SP),HL") for m in mnems) and not has_ret:
                 jt_helpers[sk] = "INLINE"
             else:
                 add_idx = next((idx for idx, m in enumerate(mnems) if m == "ADD HL,DE"), -1)
@@ -142,6 +145,19 @@ def harvest_z80_entries(
                     jt_helpers[sk] = "DE"
                 else:
                     jt_helpers[sk] = "HL"
+
+        # Auto-detect non-returning inline CALL dispatchers and re-analyze without fallthrough.
+        auto_nr = [
+            sk for sk, mode in jt_helpers.items()
+            if mode == "INLINE"
+            and sk not in nr_calls
+            and sk not in nr_rst
+            and any(ins.flow == "call" and ins.target == sk for ins in res.instructions.values())
+        ]
+        if auto_nr:
+            nr_calls.update(auto_nr)
+            clean_cache.clear()
+            continue
 
         # Identify alias dispatchers (`POP DE/BC; JR/JP helper`).
         changed_alias = True
@@ -195,6 +211,8 @@ def harvest_z80_entries(
                                 continue
                     break
                 if val < 0x0040 or not in_rom(val):
+                    break
+                if val in code_bytes and val not in res.instructions:
                     break
                 if not quick_clean(val) or not full_clean(val, disallow_ext=disallow_ext):
                     break
@@ -342,6 +360,120 @@ def harvest_z80_entries(
                             discovered[tgt] = all_entries[tgt]
                             added_round.append(tgt)
 
+        # 4b) Indexed `PUSH rr; RET` jump tables (`LD HL/DE, tbl; ... ADD16 ...; PUSH rr; RET`)
+        for _, blk in res.blocks:
+            if (
+                len(blk) >= 2
+                and blk[-1].op == "RET"
+                and blk[-1].flow == "ret"
+                and blk[-2].op == "PUSH"
+                and blk[-2].args in ((("rr", "BC"),), (("rr", "DE"),), (("rr", "HL"),))
+            ):
+                rr_name = blk[-2].args[0][1]
+                tbl_pr: Optional[int] = None
+                has_add = False
+                max_ent = 48
+                for pi in blk[max(0, len(blk) - 18) : len(blk) - 2]:
+                    v_hl = _z80_ld16_imm(pi, "HL")
+                    v_de = _z80_ld16_imm(pi, "DE")
+                    if v_hl is not None:
+                        tbl_pr = v_hl
+                    elif v_de is not None and tbl_pr is None:
+                        tbl_pr = v_de
+                    elif pi.op == "ADD16":
+                        has_add = True
+                    else:
+                        bnd = _z80_bound_imm(pi)
+                        if bnd is not None:
+                            max_ent = min(max_ent, bnd)
+                if tbl_pr is not None and has_add:
+                    scan_table(
+                        tbl_pr,
+                        f"auto PUSH {rr_name}; RET table 0x{tbl_pr:04X} via 0x{blk[-1].pc:04X}",
+                        max_ent=max_ent,
+                        disallow_ext=True,
+                    )
+
+        # 4c) RAM state-machine dataflow (`LD rr,(ram); JP (rr)` <- `LD (ram),rr`)
+        ram_jp_slots: Dict[int, int] = {}
+        for src_pc, _ in res.indirect_sites:
+            ins = res.instructions.get(src_pc)
+            if ins is None or src_pc not in pc_to_blk or ins.op != "JP_IND" or not ins.args:
+                continue
+            reg = ins.args[0][1]
+            if reg not in ("HL", "IX", "IY"):
+                continue
+            blk, idx = pc_to_blk[src_pc]
+            for pi in reversed(blk[max(0, idx - 6) : idx]):
+                if pi.op == "LD16_R_M" and pi.args[0] == ("rr", reg) and pi.args[1][0] == "mem16":
+                    ram_addr = int(pi.args[1][1])
+                    if not in_rom(ram_addr):
+                        ram_jp_slots[ram_addr] = src_pc
+                    break
+                if pi.op in ("LD16", "POP", "EX_DE_HL", "ADD16") and pi.args and pi.args[0] == ("rr", reg):
+                    break
+
+        if ram_jp_slots:
+            word_lookup_helpers: Set[int] = set()
+            for sk, blk in res.blocks:
+                if not blk or blk[-1].flow != "ret":
+                    continue
+                has_add = any(i.op == "ADD16" for i in blk)
+                hl_loads = sum(
+                    1 for i in blk if i.op == "LD8" and len(i.args) >= 2 and i.args[1] == ("ind_rr", "HL")
+                )
+                if has_add and hl_loads >= 2:
+                    word_lookup_helpers.add(sk)
+
+            for _, blk in res.blocks:
+                for idx, pi in enumerate(blk):
+                    if pi.op != "LD16_M_R" or len(pi.args) < 2 or pi.args[0][0] != "mem16":
+                        continue
+                    ram_addr = int(pi.args[0][1])
+                    if ram_addr not in ram_jp_slots:
+                        continue
+                    src_rr = pi.args[1][1]
+                    window = list(blk[max(0, idx - 10) : idx])
+                    if len(window) < 4 and pi.pc in pc_pos:
+                        pidx = pc_pos[pi.pc]
+                        cand = [res.instructions[sorted_pcs[j]] for j in range(max(0, pidx - 10), pidx)]
+                        lin = []
+                        cur_end = pi.pc
+                        for prev in reversed(cand):
+                            if cur_end - (prev.pc + prev.size) != 0:
+                                break
+                            lin.append(prev)
+                            cur_end = prev.pc
+                        lin.reverse()
+                        window = lin
+                    via_table = False
+                    imm: Optional[int] = None
+                    for prev in reversed(window):
+                        if prev.flow == "call" and prev.target in word_lookup_helpers:
+                            via_table = True
+                        elif prev.op == "ADD16":
+                            via_table = True
+                        v = _z80_ld16_imm(prev, src_rr)
+                        if v is None and via_table:
+                            v = _z80_ld16_imm(prev, "HL")
+                        if v is not None:
+                            imm = v
+                            break
+                    if imm is not None and in_rom(imm):
+                        if via_table:
+                            scan_table(
+                                imm,
+                                f"auto RAM[0x{ram_addr:04X}] table 0x{imm:04X} via 0x{pi.pc:04X}",
+                                max_ent=64,
+                                disallow_ext=True,
+                                allow_null_slots=True,
+                            )
+                        elif 0x0040 <= imm and imm not in all_entries:
+                            if quick_clean(imm) and full_clean(imm, disallow_ext=True):
+                                all_entries[imm] = f"auto RAM[0x{ram_addr:04X}] ptr via 0x{pi.pc:04X}"
+                                discovered[imm] = all_entries[imm]
+                                added_round.append(imm)
+
         if not added_round:
             break
 
@@ -353,6 +485,7 @@ def harvest_z80_entries(
             noreturn_rst=nr_rst,
             opcodes=opcodes,
             initial_seeds=initial_seeds,
+            noreturn_calls=nr_calls,
         )
         if check.illegal_sites:
             for addr in list(discovered.keys()):
@@ -363,6 +496,7 @@ def harvest_z80_entries(
                     noreturn_rst=nr_rst,
                     opcodes=opcodes,
                     initial_seeds=initial_seeds,
+                    noreturn_calls=nr_calls,
                 )
                 if not r.illegal_sites:
                     del discovered[addr]
@@ -471,6 +605,10 @@ def harvest_m6809_entries(
                 if not rom_img.is_rom_addr(val, 0):
                     break
                 tk = val
+            if not require_fixed_only:
+                eb_t = tgt_bank if rom_img.is_banked_addr(val) else 0
+                if eb_t is not None and (eb_t, val) in code_bytes and tk not in res.instructions:
+                    break
             if not quick_clean(tk) or not full_clean(tk):
                 break
             seen_tgts.add(val)
@@ -534,7 +672,7 @@ def harvest_m6809_entries(
                     and pi.mode == "idx"
                     and pi.idx
                     and pi.idx["reg"] == idx_reg
-                    and pi.idx["kind"] in ("acc_a", "acc_b")
+                    and pi.idx["kind"] in ("acc_a", "acc_b", "acc_d")
                     and not pi.idx["indirect"]
                 ):
                     ind_loads += 1
@@ -579,8 +717,8 @@ def harvest_m6809_entries(
                 else:
                     continue
 
-            # Pattern 1: 1-level JMP/JSR [A/B, reg]
-            if kind in ("acc_a", "acc_b") and indirect and ind_loads == 0:
+            # Pattern 1: 1-level JMP/JSR [A/B/D, reg]
+            if kind in ("acc_a", "acc_b", "acc_d") and indirect and ind_loads == 0:
                 tag = (
                     f"auto bank{effective_tbl_bank} table 0x{tbl_addr:04X} via {fmt_key(k)}"
                     if fixed_only_probe
@@ -598,7 +736,7 @@ def harvest_m6809_entries(
                         discovered[tk] = tag
                         added_round += 1
 
-            # Pattern 2: 1-level LD reg #tbl; LD reg A/B,reg; [bank switch]; JMP/JSR ,reg
+            # Pattern 2: 1-level LD reg #tbl; LD reg A/B/D,reg; [bank switch]; JMP/JSR ,reg
             elif kind == "zero" and not indirect and ind_loads == 1:
                 tag = f"auto table 0x{tbl_addr:04X} via {fmt_key(k)}"
                 for tk in scan_table(tbl_addr, effective_tbl_bank, tgt_bank, code_bytes):
@@ -607,8 +745,8 @@ def harvest_m6809_entries(
                         discovered[tk] = tag
                         added_round += 1
 
-            # Pattern 3: 2-level nested tables LD reg #outer; LD reg A/B,reg; JMP/JSR [A/B, reg]
-            elif kind in ("acc_a", "acc_b") and indirect and ind_loads == 1:
+            # Pattern 3: 2-level nested tables LD reg #outer; LD reg A/B/D,reg; JMP/JSR [A/B/D, reg]
+            elif kind in ("acc_a", "acc_b", "acc_d") and indirect and ind_loads == 1:
                 if rom_img.is_banked_addr(tbl_addr):
                     continue
                 subs: List[int] = []
@@ -626,6 +764,112 @@ def harvest_m6809_entries(
                     tag = f"auto 2-level table 0x{tbl_addr:04X}->0x{sub:04X} via {fmt_key(k)}"
                     for tk in scan_table(sub, 0, tgt_bank, code_bytes, max_entries=16):
                         if tk not in all_entries:
+                            all_entries[tk] = tag
+                            discovered[tk] = tag
+                            added_round += 1
+
+        # Pattern 4: RAM state-machine dataflow (`JMP [ram]` / `LDX/Y/U ram; JMP/JSR ,X/Y/U` <- `STX/Y/U/D ram`)
+        ram_jp_slots_68: Dict[int, int] = {}
+        for k, _ in res.indirect_sites:
+            if k not in key_to_blk:
+                continue
+            pcs, idx = key_to_blk[k]
+            ins = pcs[idx][2]
+            if not ins.idx:
+                continue
+            kind = ins.idx["kind"]
+            if kind == "ext_ind" and ins.idx.get("offset") is not None:
+                ram_addr = int(ins.idx["offset"]) & 0xFFFF
+                if not rom_img.is_rom_addr(ram_addr, 0):
+                    ram_jp_slots_68[ram_addr] = k
+            elif kind == "zero" and not ins.idx["indirect"] and ins.idx["reg"] in ("X", "Y", "U"):
+                rname = ins.idx["reg"]
+                for _, _, pi in reversed(pcs[max(0, idx - 6) : idx]):
+                    if pi.op == f"LD{rname}":
+                        if pi.mode == "ext" and pi.imm is not None and not rom_img.is_rom_addr(pi.imm, 0):
+                            ram_jp_slots_68[pi.imm & 0xFFFF] = k
+                        break
+
+        if ram_jp_slots_68:
+            for sk, blk in res.blocks:
+                cur_bank, _ = split_key(sk)
+                pcs, _ = key_to_blk.get(sk, ([], 0))
+                for idx, (pk, cur_pc, pi) in enumerate(pcs):
+                    if pi.op not in ("STX", "STY", "STU", "STD") or pi.mode != "ext" or pi.imm is None:
+                        continue
+                    ram_addr = pi.imm & 0xFFFF
+                    if ram_addr not in ram_jp_slots_68:
+                        continue
+                    reg = pi.op[2:]
+                    reg_vals_68: Dict[str, int] = {}
+                    tgt_bank_68: Optional[int] = cur_bank if rom_img.is_banked_addr(cur_pc) else None
+                    tbl_imm: Optional[int] = None
+                    via_tbl = False
+                    ptr_imm: Optional[int] = None
+                    for _, _, prev in pcs[max(0, idx - 10) : idx]:
+                        if prev.op in ("LDA", "LDB", "LDD", "LDX", "LDY", "LDU") and prev.mode in ("imm8", "imm16") and prev.imm is not None:
+                            reg_vals_68[prev.op[2:]] = prev.imm
+                            if prev.op == f"LD{reg}":
+                                ptr_imm = prev.imm
+                                tbl_imm = None
+                                via_tbl = False
+                        elif (
+                            prev.op == f"LD{reg}"
+                            and prev.mode == "idx"
+                            and prev.idx
+                            and prev.idx["reg"] == reg
+                            and prev.idx["kind"] in ("acc_a", "acc_b", "acc_d")
+                            and not prev.idx["indirect"]
+                            and ptr_imm is not None
+                        ):
+                            tbl_imm = ptr_imm
+                            via_tbl = True
+                            ptr_imm = None
+                        elif (
+                            bank_write_addr is not None
+                            and prev.op in ("STA", "STB")
+                            and prev.mode == "ext"
+                            and prev.imm == bank_write_addr
+                        ):
+                            rn = prev.op[2:]
+                            if rn in reg_vals_68:
+                                bv = (reg_vals_68[rn] >> bank_shift) & bank_mask
+                                tgt_bank_68 = bv if bv in rom_img.banks else None
+                        elif (
+                            bank_write_addr is not None
+                            and prev.op == "CLR"
+                            and prev.mode == "ext"
+                            and prev.imm == bank_write_addr
+                        ):
+                            tgt_bank_68 = 0
+                        elif prev.op == f"LD{reg}":
+                            ptr_imm = None
+                            tbl_imm = None
+                            via_tbl = False
+
+                    if via_tbl and tbl_imm is not None:
+                        tbl_bank_68 = cur_bank if rom_img.is_banked_addr(tbl_imm) else 0
+                        if rom_img.is_banked_addr(tbl_imm) and tgt_bank_68 is None:
+                            continue
+                        if rom_img.is_banked_addr(tbl_imm) and tgt_bank_68 is not None:
+                            tbl_bank_68 = tgt_bank_68
+                        tag = f"auto RAM[0x{ram_addr:04X}] table 0x{tbl_imm:04X} via {fmt_key(pk)}"
+                        for tk in scan_table(tbl_imm, tbl_bank_68, tgt_bank_68, code_bytes, max_entries=64):
+                            if tk not in all_entries:
+                                all_entries[tk] = tag
+                                discovered[tk] = tag
+                                added_round += 1
+                    elif ptr_imm is not None and 0x4000 <= ptr_imm < 0xFFF0:
+                        if rom_img.is_banked_addr(ptr_imm):
+                            if tgt_bank_68 is None:
+                                continue
+                            tk = make_key(ptr_imm, tgt_bank_68, rom_img.bank_start, rom_img.bank_end)
+                        else:
+                            if not rom_img.is_rom_addr(ptr_imm, 0):
+                                continue
+                            tk = ptr_imm
+                        if tk not in all_entries and quick_clean(tk) and full_clean(tk):
+                            tag = f"auto RAM[0x{ram_addr:04X}] ptr via {fmt_key(pk)}"
                             all_entries[tk] = tag
                             discovered[tk] = tag
                             added_round += 1
@@ -676,6 +920,7 @@ def harvest_z80_banked_entries(
     bank_write_addr: Optional[int] = None,
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
+    noreturn_calls: Iterable[int] | None = None,
     max_rounds: int = 16,
 ) -> Dict[int, str]:
     """Iteratively discover new banked Z80 jump-table entries (24-bit keys).
@@ -683,6 +928,7 @@ def harvest_z80_banked_entries(
     Returns a dict of ONLY newly discovered `{key: comment}` entries.
     """
     nr_rst = set(noreturn_rst) if noreturn_rst is not None else set()
+    nr_calls = set(noreturn_calls) if noreturn_calls is not None else set()
     all_entries: Dict[int, str] = {k: c for k, c in existing_entries.items() if rom_img.is_rom_key(k)}
     discovered: Dict[int, str] = {}
     clean_cache: Dict[Tuple[int, bool], bool] = {}
@@ -732,6 +978,7 @@ def harvest_z80_banked_entries(
                 bank_write_addr=bank_write_addr,
                 bank_shift=bank_shift,
                 bank_mask=bank_mask,
+                noreturn_calls=nr_calls,
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
@@ -749,6 +996,7 @@ def harvest_z80_banked_entries(
             bank_write_addr=bank_write_addr,
             bank_shift=bank_shift,
             bank_mask=bank_mask,
+            noreturn_calls=nr_calls,
         )
         code_keys: Set[int] = set()
         key_to_blk: Dict[int, Tuple[List[Z80Instr], int]] = {}
@@ -769,7 +1017,8 @@ def harvest_z80_banked_entries(
             if not (has_jp_hl and has_add_hl):
                 continue
             mnems = [i.mnemonic for i in blk]
-            if any(m == "POP HL" for m in mnems):
+            has_ret = any(i.flow in ("ret", "cond_ret") for i in blk)
+            if any(m in ("POP HL", "EX (SP),HL") for m in mnems) and not has_ret:
                 jt_helpers[sk] = "INLINE"
             else:
                 add_idx = next((idx for idx, m in enumerate(mnems) if m == "ADD HL,DE"), -1)
@@ -777,6 +1026,20 @@ def harvest_z80_banked_entries(
                     jt_helpers[sk] = "DE"
                 else:
                     jt_helpers[sk] = "HL"
+
+        # Auto-detect non-returning inline CALL dispatchers in fixed ROM and re-analyze.
+        auto_nr_b = [
+            sk & 0xFFFF for sk, mode in jt_helpers.items()
+            if mode == "INLINE"
+            and (sk >> 16) == 0
+            and (sk & 0xFFFF) not in nr_calls
+            and (sk & 0xFFFF) not in nr_rst
+            and any(ins.flow == "call" and ins.target == (sk & 0xFFFF) for ins in res.instructions.values())
+        ]
+        if auto_nr_b:
+            nr_calls.update(auto_nr_b)
+            clean_cache.clear()
+            continue
 
         # Identify alias dispatchers (`POP DE/BC; JR/JP helper`).
         changed_alias = True
@@ -808,6 +1071,7 @@ def harvest_z80_banked_entries(
             max_ent: int = 48,
             *,
             disallow_ext: bool = False,
+            allow_null_slots: bool = False,
         ) -> None:
             nonlocal added_round
             tbl_in_bank = rom_img.is_banked_addr(tbl_pc)
@@ -826,8 +1090,25 @@ def harvest_z80_banked_entries(
                 if k0 in code_keys or k1 in code_keys:
                     break
                 val = rom_img.read16_le(ea, tbl_bank)
+                if val == 0x0000 and allow_null_slots:
+                    ea2 = (ea + 2) & 0xFFFF
+                    ea3 = (ea + 3) & 0xFFFF
+                    if (
+                        rom_img.is_banked_addr(ea2) == tbl_in_bank
+                        and rom_img.is_banked_addr(ea3) == tbl_in_bank
+                        and rom_img.is_rom_addr(ea2, tbl_bank)
+                        and rom_img.is_rom_addr(ea3, tbl_bank)
+                        and make_z80_key(ea2, tbl_bank, rom_img.bank_start, rom_img.bank_end) not in code_keys
+                        and make_z80_key(ea3, tbl_bank, rom_img.bank_start, rom_img.bank_end) not in code_keys
+                    ):
+                        nt = resolve_ptr(rom_img.read16_le(ea2, tbl_bank), tgt_bank)
+                        if nt is not None and quick_clean(nt) and full_clean(nt, disallow_ext=disallow_ext):
+                            continue
+                    break
                 tkey = resolve_ptr(val, tgt_bank)
                 if tkey is None or tkey in seen_tbl:
+                    break
+                if tkey in code_keys and tkey not in res.instructions:
                     break
                 if not quick_clean(tkey) or not full_clean(tkey, disallow_ext=disallow_ext):
                     break
@@ -935,7 +1216,9 @@ def harvest_z80_banked_entries(
                         cur_bank,
                         cur_bank,
                         f"auto inline CALL 0x{ins.target:04X} table at {fmt_z80_key(make_z80_key(tbl, cur_bank, rom_img.bank_start, rom_img.bank_end))}",
+                        max_ent=96,
                         disallow_ext=True,
+                        allow_null_slots=True,
                     )
                 else:
                     blk, idx = key_to_blk[k]
@@ -954,6 +1237,133 @@ def harvest_z80_banked_entries(
                             disallow_ext=True,
                         )
 
+        # 4) Indexed `PUSH rr; RET` jump tables
+        for sk, blk in res.blocks:
+            cur_bank, _ = split_z80_key(sk)
+            if (
+                len(blk) >= 2
+                and blk[-1].op == "RET"
+                and blk[-1].flow == "ret"
+                and blk[-2].op == "PUSH"
+                and blk[-2].args in ((("rr", "BC"),), (("rr", "DE"),), (("rr", "HL"),))
+            ):
+                rr_name = blk[-2].args[0][1]
+                tbl_pr: Optional[int] = None
+                has_add = False
+                max_ent = 48
+                for pi in blk[max(0, len(blk) - 18) : len(blk) - 2]:
+                    v_hl = _z80_ld16_imm(pi, "HL")
+                    v_de = _z80_ld16_imm(pi, "DE")
+                    if v_hl is not None:
+                        tbl_pr = v_hl
+                    elif v_de is not None and tbl_pr is None:
+                        tbl_pr = v_de
+                    elif pi.op == "ADD16":
+                        has_add = True
+                    else:
+                        bnd = _z80_bound_imm(pi)
+                        if bnd is not None:
+                            max_ent = min(max_ent, bnd)
+                if tbl_pr is not None and has_add:
+                    ret_k = make_z80_key(blk[-1].pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
+                    scan_table(
+                        tbl_pr,
+                        cur_bank,
+                        cur_bank,
+                        f"auto PUSH {rr_name}; RET table 0x{tbl_pr:04X} via {fmt_z80_key(ret_k)}",
+                        max_ent=max_ent,
+                        disallow_ext=True,
+                    )
+
+        # 5) RAM state-machine dataflow (`LD rr,(ram); JP (rr)` <- `LD (ram),rr`)
+        ram_jp_slots_b: Dict[int, int] = {}
+        for src_key, _ in res.indirect_sites:
+            ins = res.instructions.get(src_key)
+            if ins is None or src_key not in key_to_blk or ins.op != "JP_IND" or not ins.args:
+                continue
+            cur_bank, _ = split_z80_key(src_key)
+            reg = ins.args[0][1]
+            if reg not in ("HL", "IX", "IY"):
+                continue
+            blk, idx = key_to_blk[src_key]
+            for pi in reversed(blk[max(0, idx - 6) : idx]):
+                if pi.op == "LD16_R_M" and pi.args[0] == ("rr", reg) and pi.args[1][0] == "mem16":
+                    ram_addr = int(pi.args[1][1])
+                    if not rom_img.is_rom_addr(ram_addr, cur_bank):
+                        ram_jp_slots_b[ram_addr] = src_key
+                    break
+                if pi.op in ("LD16", "POP", "EX_DE_HL", "ADD16") and pi.args and pi.args[0] == ("rr", reg):
+                    break
+
+        if ram_jp_slots_b:
+            wl_helpers_b: Set[int] = set()
+            for sk, blk in res.blocks:
+                if not blk or blk[-1].flow != "ret":
+                    continue
+                if any(i.op == "ADD16" for i in blk) and sum(
+                    1 for i in blk if i.op == "LD8" and len(i.args) >= 2 and i.args[1] == ("ind_rr", "HL")
+                ) >= 2:
+                    wl_helpers_b.add(sk & 0xFFFF)
+
+            for sk, blk in res.blocks:
+                cur_bank, _ = split_z80_key(sk)
+                for idx, pi in enumerate(blk):
+                    if pi.op != "LD16_M_R" or len(pi.args) < 2 or pi.args[0][0] != "mem16":
+                        continue
+                    ram_addr = int(pi.args[0][1])
+                    if ram_addr not in ram_jp_slots_b:
+                        continue
+                    src_rr = pi.args[1][1]
+                    pk = make_z80_key(pi.pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
+                    window_b = list(blk[max(0, idx - 10) : idx])
+                    if len(window_b) < 4 and pk in key_pos:
+                        pidx = key_pos[pk]
+                        cand_k = [sorted_keys[j] for j in range(max(0, pidx - 10), pidx)]
+                        lin_b = []
+                        cur_end = pi.pc
+                        for ck in reversed(cand_k):
+                            cb, _ = split_z80_key(ck)
+                            if cb != cur_bank:
+                                break
+                            prev = res.instructions[ck]
+                            if cur_end - (prev.pc + prev.size) != 0:
+                                break
+                            lin_b.append(prev)
+                            cur_end = prev.pc
+                        lin_b.reverse()
+                        window_b = lin_b
+                    via_table = False
+                    imm: Optional[int] = None
+                    for prev in reversed(window_b):
+                        if prev.flow == "call" and prev.target in wl_helpers_b:
+                            via_table = True
+                        elif prev.op == "ADD16":
+                            via_table = True
+                        v = _z80_ld16_imm(prev, src_rr)
+                        if v is None and via_table:
+                            v = _z80_ld16_imm(prev, "HL")
+                        if v is not None:
+                            imm = v
+                            break
+                    if imm is not None:
+                        pk = make_z80_key(pi.pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
+                        if via_table:
+                            scan_table(
+                                imm,
+                                cur_bank,
+                                cur_bank,
+                                f"auto RAM[0x{ram_addr:04X}] table 0x{imm:04X} via {fmt_z80_key(pk)}",
+                                max_ent=64,
+                                disallow_ext=True,
+                                allow_null_slots=True,
+                            )
+                        else:
+                            tkey = resolve_ptr(imm, cur_bank)
+                            if tkey is not None and tkey not in all_entries and quick_clean(tkey) and full_clean(tkey, disallow_ext=True):
+                                all_entries[tkey] = f"auto RAM[0x{ram_addr:04X}] ptr via {fmt_z80_key(pk)}"
+                                discovered[tkey] = all_entries[tkey]
+                                added_round += 1
+
         if added_round == 0:
             break
 
@@ -968,6 +1378,7 @@ def harvest_z80_banked_entries(
             bank_write_addr=bank_write_addr,
             bank_shift=bank_shift,
             bank_mask=bank_mask,
+            noreturn_calls=nr_calls,
         )
         if check.illegal_sites:
             for tk in list(discovered.keys()):
@@ -981,10 +1392,347 @@ def harvest_z80_banked_entries(
                     bank_write_addr=bank_write_addr,
                     bank_shift=bank_shift,
                     bank_mask=bank_mask,
+                    noreturn_calls=nr_calls,
                 )
                 if not r.illegal_sites:
                     del discovered[tk]
                     break
                 all_entries[tk] = discovered[tk]
+
+    return discovered
+
+
+# ---------------------------------------------------------------------------
+# MOS 6502 / Ricoh RP2A03 automatic jump-table harvester
+# ---------------------------------------------------------------------------
+
+def _m6502_bound_imm(ins: M6502Instr) -> Optional[int]:
+    if ins.mode == "imm" and isinstance(ins.operand, int):
+        if ins.mnemonic == "AND" and ins.operand < 64:
+            return ins.operand + 1
+        if ins.mnemonic == "CMP" and 1 <= ins.operand < 64:
+            return ins.operand
+    return None
+
+
+def harvest_m6502_entries(
+    rom_bytes: bytes,
+    existing_entries: Dict[int, str],
+    *,
+    rom_base: int = 0x8000,
+    noreturn_calls: Iterable[int] | None = None,
+    max_rounds: int = 16,
+) -> Dict[int, str]:
+    """Iteratively discover new MOS 6502 jump-table entries not already in `existing_entries`.
+
+    Patterns covered (all strictly verified with zero new illegal sites):
+      1) Auto-detected inline `JSR` jump-table dispatchers (e.g. SMB JumpEngine)
+      2) Split lo/hi tables feeding `JMP ($zp)`
+      3) `PHA; ...; PHA; RTS` trick (both split lo/hi tables and immediate targets)
+      4) RAM state-machine dataflow (`JMP ($ram)` <- `STA ram` / `STA ram+1`)
+    """
+    rom_base &= 0xFFFF
+    rom_end = min(0x10000, rom_base + len(rom_bytes))
+    code_end = min(rom_end, 0xFFFA)  # exclude 6502 hardware vectors $FFFA-$FFFF
+    mem = bytearray(0x10000)
+    mem[rom_base:rom_end] = rom_bytes[: rom_end - rom_base]
+    mem_b = bytes(mem)
+
+    def in_rom(addr: int) -> bool:
+        return rom_base <= addr < rom_end
+
+    def in_code_rom(addr: int) -> bool:
+        return rom_base <= addr < code_end
+
+    nr_calls: Set[int] = {a & 0xFFFF for a in noreturn_calls} if noreturn_calls is not None else set()
+    all_entries: Dict[int, str] = {
+        a & 0xFFFF: c for a, c in existing_entries.items() if in_code_rom(a & 0xFFFF)
+    }
+    discovered: Dict[int, str] = {}
+    clean_cache: Dict[Tuple[int, bool], bool] = {}
+
+    def quick_clean(addr: int) -> bool:
+        if not in_code_rom(addr):
+            return False
+        cur = addr
+        for _ in range(32):
+            if not in_code_rom(cur):
+                return False
+            ins = decode_m6502(mem_b, cur)
+            if ins.flow == "illegal" or ins.size == 0:
+                return False
+            if ins.flow in ("ret", "jump", "cond_jump", "ind_jump", "brk"):
+                return True
+            if ins.flow == "call" and ins.target in nr_calls:
+                return True
+            cur = (cur + ins.size) & 0xFFFF
+        return True
+
+    def full_clean(addr: int, *, disallow_ext: bool = True) -> bool:
+        ck = (addr, disallow_ext)
+        if ck not in clean_cache:
+            r = analyze_m6502(
+                rom_bytes,
+                rom_base=rom_base,
+                extra_entries=[addr],
+                noreturn_calls=nr_calls,
+                include_vectors=False,
+            )
+            ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
+            if ok and disallow_ext and r.external_targets:
+                ok = False
+            clean_cache[ck] = ok
+        return clean_cache[ck]
+
+    base_check = analyze_m6502(
+        rom_bytes,
+        rom_base=rom_base,
+        extra_entries=sorted(all_entries.keys()),
+        noreturn_calls=nr_calls,
+    )
+    base_illeg = set(base_check.illegal_sites)
+
+    def _scan_split_table(
+        tbl_lo: int,
+        tbl_hi: int,
+        code_bytes: Set[int],
+        instr_starts: Dict[int, M6502Instr],
+        tag: str,
+        *,
+        rts_plus_one: bool = False,
+        max_ent: int = 64,
+    ) -> int:
+        added = 0
+        seen: Set[int] = set()
+        for i in range(max_ent):
+            ea_lo = (tbl_lo + i) & 0xFFFF
+            ea_hi = (tbl_hi + i) & 0xFFFF
+            if not in_rom(ea_lo) or not in_rom(ea_hi):
+                break
+            if ea_lo in code_bytes or ea_hi in code_bytes:
+                break
+            val = mem_b[ea_lo] | (mem_b[ea_hi] << 8)
+            if rts_plus_one:
+                val = (val + 1) & 0xFFFF
+            if not in_code_rom(val):
+                break
+            if val in seen:
+                continue
+            if val in code_bytes and val not in instr_starts:
+                break
+            if not quick_clean(val) or not full_clean(val):
+                break
+            seen.add(val)
+            if val not in all_entries:
+                all_entries[val] = tag
+                discovered[val] = tag
+                added += 1
+        return added
+
+    for _ in range(max_rounds):
+        res = analyze_m6502(
+            rom_bytes,
+            rom_base=rom_base,
+            extra_entries=sorted(all_entries.keys()),
+            noreturn_calls=nr_calls,
+        )
+        code_bytes: Set[int] = set()
+        pc_to_blk: Dict[int, Tuple[List[M6502Instr], int]] = {}
+        for _, blk in res.blocks.items():
+            for idx, ins in enumerate(blk):
+                pc_to_blk[ins.pc] = (blk, idx)
+                for off in range(ins.size):
+                    code_bytes.add((ins.pc + off) & 0xFFFF)
+
+        # Pattern 1: Auto-detect inline `JSR` jump-table dispatchers
+        inline_helpers: Set[int] = set()
+        inline_blk_pcs: Set[int] = set()
+        for sk, blk in res.blocks.items():
+            if not blk:
+                continue
+            pla_cnt = sum(1 for i in blk if i.mnemonic == "PLA")
+            pha_cnt = sum(1 for i in blk if i.mnemonic == "PHA")
+            has_indy = any(i.mnemonic == "LDA" and i.mode == "indy" for i in blk)
+            ends_dispatch = (blk[-1].flow == "ind_jump") or (blk[-1].mnemonic == "RTS" and pha_cnt >= 2)
+            if pla_cnt >= 2 and has_indy and ends_dispatch:
+                inline_helpers.add(sk)
+                for i in blk:
+                    inline_blk_pcs.add(i.pc)
+
+        auto_nr = [
+            sk for sk in inline_helpers
+            if sk not in nr_calls
+            and any(ins.flow == "call" and ins.target == sk for ins in res.instructions.values())
+        ]
+        if auto_nr:
+            nr_calls.update(auto_nr)
+            clean_cache.clear()
+            continue
+
+        added_round = 0
+        all_inline = inline_helpers | nr_calls
+
+        # Harvest inline 16-bit LE pointer tables immediately after `JSR helper`
+        for pc, ins in sorted(res.instructions.items()):
+            if ins.flow != "call" or ins.target not in all_inline:
+                continue
+            if pc not in pc_to_blk:
+                continue
+            blk, idx = pc_to_blk[pc]
+            tbl = (pc + ins.size) & 0xFFFF
+            max_ent = 64
+            for pi in blk[max(0, idx - 8) : idx]:
+                bnd = _m6502_bound_imm(pi)
+                if bnd is not None:
+                    max_ent = min(max_ent, bnd)
+            seen_tgts: Set[int] = set()
+            tag = f"auto inline JSR 0x{ins.target:04X} table at 0x{tbl:04X}"
+            for i in range(max_ent):
+                ea = (tbl + i * 2) & 0xFFFF
+                ea1 = (ea + 1) & 0xFFFF
+                if not in_rom(ea) or not in_rom(ea1):
+                    break
+                if ea in code_bytes or ea1 in code_bytes:
+                    break
+                val = mem_b[ea] | (mem_b[ea1] << 8)
+                if not in_code_rom(val):
+                    break
+                if val in seen_tgts:
+                    continue
+                if val in code_bytes and val not in res.instructions:
+                    break
+                if not quick_clean(val) or not full_clean(val):
+                    break
+                seen_tgts.add(val)
+                if val not in all_entries:
+                    all_entries[val] = tag
+                    discovered[val] = tag
+                    added_round += 1
+
+        # Pattern 2A: Split lo/hi tables feeding `JMP ($zp)`
+        ram_jp_slots: Dict[int, int] = {}
+        for src_pc, _ in res.indirect_sites:
+            if src_pc in inline_blk_pcs or src_pc not in pc_to_blk:
+                continue
+            ins = res.instructions.get(src_pc)
+            if ins is None or ins.mode != "ind" or not isinstance(ins.operand, int):
+                continue
+            ptr_addr = ins.operand & 0xFFFF
+            if not in_rom(ptr_addr):
+                ram_jp_slots[ptr_addr] = src_pc
+
+            blk, idx = pc_to_blk[src_pc]
+            tbl_lo: Optional[Tuple[int, str]] = None
+            tbl_hi: Optional[Tuple[int, str]] = None
+            last_lda_tbl: Optional[Tuple[int, str]] = None
+            for pi in blk[max(0, idx - 16) : idx]:
+                if pi.mnemonic == "LDA" and pi.mode in ("absx", "absy") and isinstance(pi.operand, int) and in_rom(pi.operand):
+                    last_lda_tbl = (pi.operand, pi.mode)
+                elif pi.mnemonic == "STA" and pi.mode in ("zp", "abs") and isinstance(pi.operand, int):
+                    if pi.operand == ptr_addr and last_lda_tbl is not None:
+                        tbl_lo = last_lda_tbl
+                    elif pi.operand == ((ptr_addr + 1) & 0xFFFF) and last_lda_tbl is not None:
+                        tbl_hi = last_lda_tbl
+                    last_lda_tbl = None
+                elif pi.mnemonic == "LDA":
+                    last_lda_tbl = None
+            if tbl_lo is not None and tbl_hi is not None and tbl_lo[1] == tbl_hi[1]:
+                tag = f"auto split JMP (${ptr_addr:04X}) table 0x{tbl_lo[0]:04X}/0x{tbl_hi[0]:04X} via 0x{src_pc:04X}"
+                added_round += _scan_split_table(tbl_lo[0], tbl_hi[0], code_bytes, res.instructions, tag)
+
+        # Pattern 2B: RTS-trick dispatch (`PHA; ...; PHA; RTS`)
+        for sk, blk in res.blocks.items():
+            if sk in inline_helpers or not blk or blk[-1].mnemonic != "RTS":
+                continue
+            if len(blk) < 4:
+                continue
+            window = blk[max(0, len(blk) - 15) : len(blk) - 1]
+            pushes: List[Tuple[str, object]] = []
+            last_lda: Optional[Tuple[str, object]] = None
+            for pi in window:
+                if pi.mnemonic == "LDA" and pi.mode in ("imm", "absx", "absy") and isinstance(pi.operand, int):
+                    last_lda = (pi.mode, pi.operand)
+                elif pi.mnemonic == "PHA" and last_lda is not None:
+                    pushes.append(last_lda)
+                    last_lda = None
+                elif pi.mnemonic in ("LDA", "PLA", "TXA", "TYA"):
+                    last_lda = None
+            if len(pushes) >= 2:
+                hi_src, lo_src = pushes[-2], pushes[-1]
+                if hi_src[0] == lo_src[0] == "imm":
+                    val = (((int(hi_src[1]) << 8) | int(lo_src[1])) + 1) & 0xFFFF
+                    if in_code_rom(val) and not (val in code_bytes and val not in res.instructions):
+                        if val not in all_entries and quick_clean(val) and full_clean(val):
+                            all_entries[val] = f"auto RTS imm ptr via 0x{blk[-1].pc:04X}"
+                            discovered[val] = all_entries[val]
+                            added_round += 1
+                elif hi_src[0] in ("absx", "absy") and hi_src[0] == lo_src[0]:
+                    t_hi, t_lo = int(hi_src[1]), int(lo_src[1])
+                    if in_rom(t_lo) and in_rom(t_hi):
+                        tag = f"auto RTS split table 0x{t_lo:04X}/0x{t_hi:04X} via 0x{blk[-1].pc:04X}"
+                        added_round += _scan_split_table(
+                            t_lo, t_hi, code_bytes, res.instructions, tag, rts_plus_one=True
+                        )
+
+        # Pattern 3: RAM state-machine dataflow (`JMP ($ram)` <- `STA ram` / `STA ram+1`)
+        if ram_jp_slots:
+            for _, blk in res.blocks.items():
+                lo_write: Dict[int, Tuple[int, str, int]] = {}
+                hi_write: Dict[int, Tuple[int, str, int]] = {}
+                last_lda: Optional[Tuple[str, int]] = None
+                for idx, pi in enumerate(blk):
+                    if pi.mnemonic == "LDA" and pi.mode in ("imm", "absx", "absy") and isinstance(pi.operand, int):
+                        last_lda = (pi.mode, pi.operand)
+                    elif pi.mnemonic == "STA" and pi.mode in ("zp", "abs") and isinstance(pi.operand, int) and last_lda is not None:
+                        dst = pi.operand & 0xFFFF
+                        if dst in ram_jp_slots:
+                            lo_write[dst] = (idx, last_lda[0], last_lda[1])
+                        elif ((dst - 1) & 0xFFFF) in ram_jp_slots:
+                            hi_write[(dst - 1) & 0xFFFF] = (idx, last_lda[0], last_lda[1])
+                        last_lda = None
+                    elif pi.mnemonic in ("LDA", "PLA", "TXA", "TYA"):
+                        last_lda = None
+
+                for ram_addr in set(lo_write.keys()) & set(hi_write.keys()):
+                    i_lo, m_lo, v_lo = lo_write[ram_addr]
+                    i_hi, m_hi, v_hi = hi_write[ram_addr]
+                    if abs(i_lo - i_hi) > 10:
+                        continue
+                    if m_lo == m_hi == "imm":
+                        val = ((v_hi << 8) | v_lo) & 0xFFFF
+                        if in_code_rom(val) and not (val in code_bytes and val not in res.instructions):
+                            if val not in all_entries and quick_clean(val) and full_clean(val):
+                                all_entries[val] = f"auto RAM[${ram_addr:04X}] ptr via 0x{blk[max(i_lo, i_hi)].pc:04X}"
+                                discovered[val] = all_entries[val]
+                                added_round += 1
+                    elif m_lo in ("absx", "absy") and m_lo == m_hi and in_rom(v_lo) and in_rom(v_hi):
+                        tag = f"auto RAM[${ram_addr:04X}] split table 0x{v_lo:04X}/0x{v_hi:04X}"
+                        added_round += _scan_split_table(v_lo, v_hi, code_bytes, res.instructions, tag)
+
+        if added_round == 0:
+            break
+
+    # Final safety verification: ensure no NEW illegal sites were introduced
+    if discovered:
+        check = analyze_m6502(
+            rom_bytes,
+            rom_base=rom_base,
+            extra_entries=sorted(all_entries.keys()),
+            noreturn_calls=nr_calls,
+        )
+        new_illeg = set(check.illegal_sites) - base_illeg
+        if new_illeg:
+            for addr in list(discovered.keys()):
+                del all_entries[addr]
+                r = analyze_m6502(
+                    rom_bytes,
+                    rom_base=rom_base,
+                    extra_entries=sorted(all_entries.keys()),
+                    noreturn_calls=nr_calls,
+                )
+                if not (set(r.illegal_sites) - base_illeg):
+                    del discovered[addr]
+                    break
+                all_entries[addr] = discovered[addr]
 
     return discovered
