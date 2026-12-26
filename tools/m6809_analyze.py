@@ -107,11 +107,15 @@ class M6809RomImage:
         bank_start: int = 0,
         bank_end: int = 0,
         banks: Optional[Dict[int, bytes]] = None,
+        mmu_pages: Optional[Dict[int, bytes]] = None,
+        mmu_default_windows: Optional[Dict[int, int]] = None,
     ) -> None:
         self.fixed_regions = list(fixed_regions)
         self.bank_start = bank_start & 0xFFFF
         self.bank_end = bank_end & 0xFFFF
         self.banks: Dict[int, bytes] = dict(banks) if banks else {}
+        self.mmu_pages: Optional[Dict[int, bytes]] = dict(mmu_pages) if mmu_pages is not None else None
+        self.mmu_default_windows: Dict[int, int] = dict(mmu_default_windows) if mmu_default_windows else {}
         self._fixed_buf = bytearray(0x10000)
         self._fixed_mask = bytearray(0x10000)
         for base, data in self.fixed_regions:
@@ -121,12 +125,22 @@ class M6809RomImage:
                 self._fixed_buf[base:end] = data[:n]
                 self._fixed_mask[base:end] = b"\x01" * n
 
+    @property
+    def is_mmu(self) -> bool:
+        return self.mmu_pages is not None
+
     def is_banked_addr(self, pc: int) -> bool:
         pc &= 0xFFFF
+        if self.is_mmu:
+            return True
         return self.bank_start <= pc < self.bank_end
 
     def is_rom_addr(self, pc: int, bank: int = 0) -> bool:
         pc &= 0xFFFF
+        if self.is_mmu:
+            assert self.mmu_pages is not None
+            pdata = self.mmu_pages.get(bank)
+            return pdata is not None and (pc & 0x1FFF) < len(pdata)
         if self.is_banked_addr(pc):
             bdata = self.banks.get(bank)
             return bdata is not None and (pc - self.bank_start) < len(bdata)
@@ -134,12 +148,22 @@ class M6809RomImage:
 
     def is_rom_key(self, key: int) -> bool:
         bank, pc = split_key(key)
+        if self.is_mmu:
+            return self.is_rom_addr(pc, bank)
         if self.is_banked_addr(pc):
             return self.is_rom_addr(pc, bank)
         return bank == 0 and self._fixed_mask[pc] != 0
 
     def read8(self, pc: int, bank: int = 0) -> int:
         pc &= 0xFFFF
+        if self.is_mmu:
+            assert self.mmu_pages is not None
+            pdata = self.mmu_pages.get(bank)
+            if pdata is not None:
+                off = pc & 0x1FFF
+                if off < len(pdata):
+                    return pdata[off]
+            return 0xFF
         if self.is_banked_addr(pc):
             bdata = self.banks.get(bank)
             if bdata is not None:
@@ -154,6 +178,9 @@ class M6809RomImage:
 
     @property
     def total_rom_bytes(self) -> int:
+        if self.is_mmu:
+            assert self.mmu_pages is not None
+            return sum(len(p) for p in self.mmu_pages.values())
         fixed_bytes = sum(self._fixed_mask)
         bank_bytes = sum(len(b) for b in self.banks.values())
         return fixed_bytes + bank_bytes
@@ -201,6 +228,30 @@ def _detect_static_bank(recent_instrs: List[M6809Instr], bank_write_addr: int) -
     return None
 
 
+def _detect_c117_static_bank(recent_instrs: List[M6809Instr], win: int) -> Optional[int]:
+    """Scan recent instructions for `LDD #val; STD $E000 + win*0x200` on Namco CUS117 MMU."""
+    reg_addr = 0xE000 + (win & 7) * 0x200
+    found_store = False
+    for ins in reversed(recent_instrs[-12:]):
+        if not found_store:
+            if ins.mode == "ext" and ins.imm == reg_addr and ins.op in ("STD", "ST") and ins.reg == "D":
+                found_store = True
+                continue
+            if ins.op in ("BSR", "LBSR", "JSR"):
+                return None
+        else:
+            if ins.op in ("LDD", "LD") and ins.reg == "D":
+                if ins.mode == "imm16" and ins.imm is not None and ins.imm >= 0x200:
+                    val = ins.imm
+                    return (((val - 0x200) >> 6) & 7) * 8 + (val & 7)
+                return None
+            if ins.op in ("CLR", "INC", "DEC", "ADD", "ADDD", "SUB", "SUBD", "AND", "OR", "EOR", "TFR", "EXG") and (
+                ins.reg in ("D", "A", "B") or ins.op in ("TFR", "EXG")
+            ):
+                return None
+    return None
+
+
 def analyze_m6809(
     rom_img: M6809RomImage,
     extra_entries: Optional[Iterable[int]] = None,
@@ -215,11 +266,20 @@ def analyze_m6809(
 
     # Standard MC6809 hardware & software vectors
     if include_vectors:
-        for vec_addr in (0xFFFE, 0xFFF8, 0xFFF6, 0xFFFC, 0xFFFA, 0xFFF4, 0xFFF2):
-            if rom_img.is_rom_addr(vec_addr) and rom_img.is_rom_addr((vec_addr + 1) & 0xFFFF):
-                tgt = rom_img.read16(vec_addr)
-                if tgt != 0xFFFF and tgt != 0x0000 and rom_img.is_rom_addr(tgt, 0) and not rom_img.is_banked_addr(tgt):
-                    seeds_set.add(tgt)
+        if rom_img.is_mmu:
+            page7 = rom_img.mmu_default_windows.get(7)
+            if page7 is not None:
+                for vec_addr in (0xFFFE, 0xFFF8, 0xFFF6, 0xFFFC, 0xFFFA, 0xFFF4, 0xFFF2):
+                    if rom_img.is_rom_addr(vec_addr, page7) and rom_img.is_rom_addr((vec_addr + 1) & 0xFFFF, page7):
+                        tgt = rom_img.read16(vec_addr, page7)
+                        if tgt != 0xFFFF and tgt != 0x0000 and (tgt >> 13) == 7:
+                            seeds_set.add(((page7 & 0xFF) << 16) | tgt)
+        else:
+            for vec_addr in (0xFFFE, 0xFFF8, 0xFFF6, 0xFFFC, 0xFFFA, 0xFFF4, 0xFFF2):
+                if rom_img.is_rom_addr(vec_addr) and rom_img.is_rom_addr((vec_addr + 1) & 0xFFFF):
+                    tgt = rom_img.read16(vec_addr)
+                    if tgt != 0xFFFF and tgt != 0x0000 and rom_img.is_rom_addr(tgt, 0) and not rom_img.is_banked_addr(tgt):
+                        seeds_set.add(tgt)
 
     if initial_seeds is not None:
         for k in initial_seeds:
@@ -253,6 +313,21 @@ def analyze_m6809(
                 work.append(key)
 
     def resolve_target_key(cur_bank: int, cur_pc: int, tgt_pc: int, recent: List[M6809Instr]) -> Optional[int]:
+        if rom_img.is_mmu:
+            tgt_win = (tgt_pc >> 13) & 7
+            cur_win = (cur_pc >> 13) & 7
+            if tgt_win == cur_win:
+                k = ((cur_bank & 0xFF) << 16) | (tgt_pc & 0xFFFF)
+                return k if rom_img.is_rom_key(k) else None
+            sb = _detect_c117_static_bank(recent[:-1], tgt_win)
+            if sb is not None:
+                k = ((sb & 0xFF) << 16) | (tgt_pc & 0xFFFF)
+                return k if rom_img.is_rom_key(k) else None
+            dw = rom_img.mmu_default_windows.get(tgt_win)
+            if dw is not None:
+                k = ((dw & 0xFF) << 16) | (tgt_pc & 0xFFFF)
+                return k if rom_img.is_rom_key(k) else None
+            return None
         if rom_img.is_banked_addr(tgt_pc):
             if rom_img.is_banked_addr(cur_pc):
                 k = make_key(tgt_pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
@@ -281,8 +356,15 @@ def analyze_m6809(
                 return rom_img.read8(addr, _b)
 
             ins = decode_m6809(_r8, cur_pc)
-            # Ensure instruction does not cross out of ROM or bank boundary
-            if any(
+            # Ensure instruction does not cross out of ROM or bank/window boundary
+            if rom_img.is_mmu:
+                if any(
+                    ((cur_pc >> 13) != (((cur_pc + off) & 0xFFFF) >> 13))
+                    or not rom_img.is_rom_addr((cur_pc + off) & 0xFFFF, cur_bank)
+                    for off in range(ins.size)
+                ):
+                    break
+            elif any(
                 (rom_img.is_banked_addr(cur_pc) != rom_img.is_banked_addr((cur_pc + off) & 0xFFFF))
                 or not rom_img.is_rom_addr((cur_pc + off) & 0xFFFF, cur_bank)
                 for off in range(ins.size)
@@ -292,7 +374,12 @@ def analyze_m6809(
             res.instructions[key] = ins
             recent.append(ins)
             next_pc = (cur_pc + ins.size) & 0xFFFF
-            next_key = make_key(next_pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
+            if rom_img.is_mmu:
+                next_key = ((cur_bank & 0xFF) << 16) | next_pc
+                if (next_pc >> 13) != (cur_pc >> 13):
+                    break
+            else:
+                next_key = make_key(next_pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
 
             fl = ins.flow
             if fl == "illegal":
@@ -388,7 +475,13 @@ def analyze_m6809(
             if ins.flow != "fallthrough" or ins.op == "ANDCC":
                 break
             cb, cp = split_key(ck)
-            nk = make_key((cp + ins.size) & 0xFFFF, cb, rom_img.bank_start, rom_img.bank_end)
+            np = (cp + ins.size) & 0xFFFF
+            if rom_img.is_mmu:
+                if (np >> 13) != (cp >> 13):
+                    break
+                nk = ((cb & 0xFF) << 16) | np
+            else:
+                nk = make_key(np, cb, rom_img.bank_start, rom_img.bank_end)
             if nk in start_set:
                 break
             ck = nk

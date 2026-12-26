@@ -117,7 +117,22 @@ def _emit_transfer(
     bank_start: int,
     bank_end: int,
     is_backedge: bool,
+    is_mmu: bool = False,
 ) -> List[str]:
+    if is_mmu:
+        if (target_pc >> 13) != (cur_pc >> 13):
+            return [f"c->pc = 0x{target_pc:04X}u;", "goto dispatch;"]
+        tkey = ((cur_bank & 0xFF) << 16) | (target_pc & 0xFFFF)
+        if tkey in block_start_set:
+            if is_backedge:
+                return [
+                    f"c->pc = 0x{target_pc:04X}u;",
+                    "if (c->cycles >= target_cycles || c->stop) return 0;",
+                    "if (m6809_check_irq(c)) goto dispatch;",
+                    f"goto {_lbl(tkey)};",
+                ]
+            return [f"goto {_lbl(tkey)};"]
+        return [f"c->pc = 0x{target_pc:04X}u;", "goto dispatch;"]
     in_bank_src = bank_start <= cur_pc < bank_end
     in_bank_tgt = bank_start <= target_pc < bank_end
     # Crossing into the bank window from fixed ROM MUST dispatch dynamically via c->rom_bank!
@@ -143,6 +158,7 @@ def _emit_instr(
     block_start_set: Set[int],
     bank_start: int,
     bank_end: int,
+    is_mmu: bool = False,
 ) -> Tuple[List[str], int, bool]:
     cur_bank, cur_pc = split_key(key)
     next_pc = (cur_pc + ins.size) & 0xFFFF
@@ -166,7 +182,7 @@ def _emit_instr(
         assert ins.target is not None
         flush(ins.cycles)
         lines.append(f"c->last_key = 0x{key:06X}u;")
-        lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc))
+        lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu))
         return lines, 0, True
 
     if ins.flow == "cond_jump":
@@ -179,7 +195,7 @@ def _emit_instr(
         if taken_extra:
             lines.append(f"    c->cycles += {taken_extra}u;")
         lines.append(f"    c->last_key = 0x{key:06X}u;")
-        for tl in _emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc):
+        for tl in _emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu):
             lines.append(f"    {tl}")
         lines.append("}")
         if untaken_extra:
@@ -194,7 +210,7 @@ def _emit_instr(
         lines.append(f"c->last_key = 0x{key:06X}u;")
         lines.append("c->s = (uint16_t)(c->s - 2u);")
         lines.append(f"m6809_w16(c, c->s, 0x{next_pc:04X}u);")
-        lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc))
+        lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu))
         return lines, 0, True
 
     if op == "JSR":
@@ -203,7 +219,7 @@ def _emit_instr(
         if ins.flow == "call" and ins.target is not None:
             lines.append("c->s = (uint16_t)(c->s - 2u);")
             lines.append(f"m6809_w16(c, c->s, 0x{next_pc:04X}u);")
-            lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc))
+            lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu))
         else:
             setup, ea = _emit_ea_setup(ins)
             lines.append("{")
@@ -221,7 +237,7 @@ def _emit_instr(
         flush(ins.cycles)
         lines.append(f"c->last_key = 0x{key:06X}u;")
         if ins.flow == "jump" and ins.target is not None:
-            lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc))
+            lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu))
         else:
             setup, ea = _emit_ea_setup(ins)
             lines.append("{")
@@ -458,9 +474,13 @@ def _write_if_changed(path: Path, text: str) -> bool:
     return True
 
 
-def _shard_spec(key: int, bank_start: int, bank_end: int) -> Tuple[str, bool, int, str]:
+def _shard_spec(key: int, bank_start: int, bank_end: int, is_mmu: bool = False) -> Tuple[str, bool, int, str]:
     """Return (shard_id, is_banked, switch_case_val, range_cond_c) for a 24-bit MC6809 block key."""
     bank, pc = split_key(key)
+    if is_mmu:
+        sid = f"p{bank:02x}"
+        range_cond = f"((_k >> 16) == 0x{bank:02X}u)"
+        return sid, True, bank, range_cond
     if bank_start <= pc < bank_end:
         half = (pc - bank_start) >> 12
         lo = bank_start + (half << 12)
@@ -509,9 +529,10 @@ def transpile_m6809(
     _write_if_changed(h_path, h_text)
 
     # Group basic blocks by deterministic page/half-bank shard
+    is_mmu = res.rom_img.is_mmu
     shards: Dict[str, Tuple[bool, int, str, List[Tuple[int, List[M6809Instr]]]]] = {}
     for sk, blk in res.blocks:
-        sid, is_banked, case_val, range_cond = _shard_spec(sk, res.bank_start, res.bank_end)
+        sid, is_banked, case_val, range_cond = _shard_spec(sk, res.bank_start, res.bank_end, is_mmu=is_mmu)
         if sid not in shards:
             shards[sid] = (is_banked, case_val, range_cond, [])
         shards[sid][3].append((sk, blk))
@@ -579,9 +600,9 @@ def transpile_m6809(
             block_cyc = 0
             terminated = False
             for ins in blk:
-                ik = make_key(ins.pc, cur_bank, res.bank_start, res.bank_end)
+                ik = (((cur_bank & 0xFF) << 16) | (ins.pc & 0xFFFF)) if is_mmu else make_key(ins.pc, cur_bank, res.bank_start, res.bank_end)
                 stmts, block_cyc, terminated = _emit_instr(
-                    ik, ins, block_cyc, shard_block_set, res.bank_start, res.bank_end
+                    ik, ins, block_cyc, shard_block_set, res.bank_start, res.bank_end, is_mmu=is_mmu
                 )
                 lines.append(f"    /* {fmt_key(ik)}: {ins.mnemonic} */")
                 for st in stmts:
@@ -594,8 +615,13 @@ def transpile_m6809(
                 if block_cyc > 0:
                     lines.append(f"    c->cycles += {block_cyc}u;")
                 lines.append(f"    c->pc = 0x{next_pc:04X}u;")
-                tkey = make_key(next_pc, cur_bank, res.bank_start, res.bank_end)
-                if tkey in shard_block_set:
+                if is_mmu:
+                    tkey = ((cur_bank & 0xFF) << 16) | next_pc
+                    same_win = (next_pc >> 13) == (last.pc >> 13)
+                else:
+                    tkey = make_key(next_pc, cur_bank, res.bank_start, res.bank_end)
+                    same_win = True
+                if same_win and tkey in shard_block_set:
                     lines.append("    if (c->cycles >= target_cycles || c->stop) return 0;")
                     lines.append("    if (m6809_check_irq(c)) goto dispatch;")
                     lines.append(f"    goto {_lbl(tkey)};")
@@ -642,7 +668,15 @@ def transpile_m6809(
         "        int _cont;",
     ])
 
-    if banked_shards:
+    if is_mmu:
+        disp.append("        switch (_k >> 16) {")
+        for sid, cval in banked_shards:
+            disp.append(f"            case 0x{cval:02X}u: _cont = {prefix}_shard_{sid}(c, target_cycles); break;")
+        disp.extend([
+            "            default: goto missing_or_ram;",
+            "        }",
+        ])
+    elif banked_shards:
         disp.extend([
             f"        if (_p >= 0x{res.bank_start:04X}u && _p < 0x{res.bank_end:04X}u) {{",
             f"            switch (((_k >> 16) << 4) | ((_p - 0x{res.bank_start:04X}u) >> 12)) {{",

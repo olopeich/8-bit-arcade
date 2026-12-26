@@ -39,6 +39,7 @@ from tools.launcher_cfg import (
     MAX_BINDS,
     OVERCLOCK_VALUES,
     RESERVED_GAME_VKS,
+    RESERVED_HOTKEY_INFO,
     RESERVED_QUIT_VKS,
     VK_DELETE,
     VK_ESCAPE,
@@ -52,6 +53,7 @@ from tools.launcher_cfg import (
     game_actions_for_spec,
     load_game_config,
     load_launcher_config,
+    reserved_hotkey_reason,
     save_game_config,
     save_launcher_config,
 )
@@ -541,15 +543,20 @@ class ArcadeLauncher:
 
         # Game Config screen state
         self.cfg_draft: Optional[GameConfig] = None
-        self.cfg_rows: List[Tuple[str, str, str]] = []  # (kind, key, label) kind in ("bind","set","btn")
+        self.cfg_rows: List[Tuple[str, str, str]] = []  # (kind, key, label) kind in ("seq_hdr","bind","set")
         self.cfg_row_idx = 0
-        self.cfg_col_idx = 0      # 0=slot1, 1=slot2 for bind rows; 0..2 for bottom buttons
+        self.cfg_col_idx = 0      # 0=slot1, 1=slot2 for bind/seq_hdr rows; 0..2 for bottom buttons
         self.cfg_scroll = 0
         self.cfg_capturing = False
         self.cfg_capture_key = ""
         self.cfg_capture_slot = 0
         self.cfg_capture_deadline = 0.0
         self.cfg_warning = ""
+        self.cfg_seq_active = False
+        self.cfg_seq_slot = 0
+        self.cfg_seq_keys: List[str] = []
+        self.cfg_seq_idx = 0
+        self.cfg_seq_backup: Dict[str, List[Binding]] = {}
 
         # Launcher Controls screen state
         self.lcfg_draft: Optional[LauncherConfig] = None
@@ -742,6 +749,19 @@ class ArcadeLauncher:
         if self.screen == SCREEN_GAME_CFG and self.cfg_capturing:
             if self.cfg_capture_key == "ctrl_quit":
                 if now >= self.cfg_capture_deadline:
+                    if self.cfg_seq_active:
+                        assert self.cfg_draft is not None
+                        bak = self.cfg_seq_backup.get("ctrl_quit", [])
+                        prev_b = bak[self.cfg_seq_slot] if self.cfg_seq_slot < len(bak) else Binding(BIND_NONE, 0)
+                        self._pad_action_slot("ctrl_quit")
+                        self.cfg_draft.actions["ctrl_quit"][self.cfg_seq_slot] = prev_b
+                        self.cfg_seq_active = False
+                        self.cfg_capturing = False
+                        self.cfg_warning = ""
+                        self.poller.cancel_capture()
+                        self.poller.sync_baseline(focused)
+                        self.show_toast("Quit key skipped (kept previous). Sequential setup complete!", COL_EMERALD)
+                        return
                     self.cfg_capturing = False
                     self.poller.cancel_capture()
                     self.poller.sync_baseline(focused)
@@ -784,9 +804,12 @@ class ArcadeLauncher:
 
     def _handle_click(self, x: int, y: int) -> None:
         if self.cfg_capturing:
-            self.cfg_capturing = False
-            self.poller.cancel_capture()
-            self.poller.sync_baseline(True)
+            if self.cfg_seq_active:
+                self._cancel_sequential_capture()
+            else:
+                self.cfg_capturing = False
+                self.poller.cancel_capture()
+                self.poller.sync_baseline(True)
             self._dirty = True
             return
         if self.lcfg_capturing:
@@ -814,11 +837,10 @@ class ArcadeLauncher:
             if 0 <= self.cfg_row_idx < len(self.cfg_rows):
                 kind, key, _ = self.cfg_rows[self.cfg_row_idx]
                 if kind == "bind":
-                    binds = list(self.cfg_draft.actions.get(key, []))
+                    self._pad_action_slot(key)
                     slot = self.cfg_col_idx
-                    if slot < len(binds):
-                        binds.pop(slot)
-                        self.cfg_draft.actions[key] = binds
+                    if 0 <= slot < MAX_BINDS:
+                        self.cfg_draft.actions[key][slot] = Binding(BIND_NONE, 0)
                         self._dirty = True
         elif self.screen == SCREEN_LAUNCHER_CFG and not self.lcfg_capturing and self.lcfg_draft is not None:
             if 0 <= self.lcfg_row_idx < len(LAUNCHER_ACTIONS):
@@ -994,6 +1016,9 @@ class ArcadeLauncher:
         out_dir = Path("gen") / spec.id
         obj_dir = Path("obj") / spec.id
         sub_missing_path = Path(spec.sub_missing_file) if spec.sub_missing_file else None
+        snd_missing_path = Path(spec.sound_missing_file) if spec.sound_missing_file else None
+        mcu_missing_path = Path(spec.mcu_missing_file) if spec.mcu_missing_file else None
+        main_rom = regions["maincpu"] if "maincpu" in regions else regions["mainrom"]
 
         if self.hwnd:
             user32.ShowWindow(self.hwnd, SW_HIDE)
@@ -1016,14 +1041,20 @@ class ArcadeLauncher:
 
                 proc = subprocess.run(cmd)
                 final_rc = proc.returncode
-                if final_rc == 2 and (missing_path.exists() or (sub_missing_path is not None and sub_missing_path.exists())):
+                has_missing = (
+                    missing_path.exists()
+                    or (sub_missing_path is not None and sub_missing_path.exists())
+                    or (snd_missing_path is not None and snd_missing_path.exists())
+                    or (mcu_missing_path is not None and mcu_missing_path.exists())
+                )
+                if final_rc == 2 and has_missing:
                     gcc = build_mod.find_gcc()
                     if gcc is None:
                         self.show_toast("Compiler missing during auto-rebuild.", COL_RED, 4.0)
                         break
                     _, _, added = build_mod.build_exe(
-                        spec, gcc, regions["maincpu"], extra_path, missing_path,
-                        out_dir, obj_dir, Path(spec.exe_name),
+                        spec, gcc, main_rom, extra_path, missing_path,
+                        out_dir, obj_dir, Path(spec.exe_name), gui=True,
                         main_opcodes=regions.get("maincpu_opcodes"),
                         regions=regions,
                         auto_harvest=True,
@@ -1056,8 +1087,37 @@ class ArcadeLauncher:
 
     # ---- Screen 3: Game Configuration ----
 
+    def _pad_action_slot(self, key: str) -> None:
+        assert self.cfg_draft is not None
+        binds = list(self.cfg_draft.actions.get(key, []))
+        while len(binds) < MAX_BINDS:
+            binds.append(Binding(BIND_NONE, 0))
+        self.cfg_draft.actions[key] = binds[:MAX_BINDS]
+
+    def _pad_all_game_actions(self) -> None:
+        assert self.cfg_draft is not None
+        for k in list(self.cfg_draft.actions.keys()):
+            self._pad_action_slot(k)
+        for kind, key, _ in self.cfg_rows:
+            if kind == "bind":
+                self._pad_action_slot(key)
+
+    def _find_duplicate_binding(self, b: Binding, target_key: str, target_slot: int) -> Optional[str]:
+        if self.cfg_draft is None or b.is_none():
+            return None
+        for kind, key, label in self.cfg_rows:
+            if kind != "bind":
+                continue
+            binds = self.cfg_draft.actions.get(key, [])
+            for sl in range(min(MAX_BINDS, len(binds))):
+                if key == target_key and sl == target_slot:
+                    continue
+                if not binds[sl].is_none() and binds[sl] == b:
+                    return label
+        return None
+
     def _build_game_cfg_rows(self, spec: GameSpec) -> List[Tuple[str, str, str]]:
-        rows: List[Tuple[str, str, str]] = []
+        rows: List[Tuple[str, str, str]] = [("seq_hdr", "seq", "Sequential Control Setup")]
         for key, label in game_actions_for_spec(spec):
             rows.append(("bind", key, label))
         rows.append(("set", "fullscreen", "Start Fullscreen"))
@@ -1094,10 +1154,15 @@ class ArcadeLauncher:
             actions={k: list(v) for k, v in base.actions.items()},
         )
         self.cfg_rows = self._build_game_cfg_rows(entry.spec)
+        self._pad_all_game_actions()
         self.cfg_row_idx = 0
         self.cfg_col_idx = 0
         self.cfg_scroll = 0
         self.cfg_capturing = False
+        self.cfg_seq_active = False
+        self.cfg_seq_keys = []
+        self.cfg_seq_idx = 0
+        self.cfg_seq_backup = {}
         self.cfg_warning = ""
         self.screen = SCREEN_GAME_CFG
         self._dirty = True
@@ -1160,40 +1225,92 @@ class ArcadeLauncher:
             idx = OVERCLOCK_VALUES.index(c.overclock) if c.overclock in OVERCLOCK_VALUES else 0
             c.overclock = OVERCLOCK_VALUES[(idx + delta) % len(OVERCLOCK_VALUES)]
 
-    def _start_game_capture(self, key: str, slot: int) -> None:
+    def _start_game_capture(self, key: str, slot: int, clear_warning: bool = True) -> None:
         self.cfg_capturing = True
         self.cfg_capture_key = key
         self.cfg_capture_slot = slot
         if key == "ctrl_quit":
             self.cfg_capture_deadline = time.monotonic() + 5.0
-        self.cfg_warning = ""
+        if clear_warning:
+            self.cfg_warning = ""
         self.poller.arm_capture()
+        self._dirty = True
+
+    def _start_sequential_capture(self, slot: int) -> None:
+        if self.cfg_draft is None:
+            return
+        self._pad_all_game_actions()
+        keys = [k for kind, k, _ in self.cfg_rows if kind == "bind"]
+        if not keys:
+            return
+        self.cfg_seq_backup = {k: list(v) for k, v in self.cfg_draft.actions.items()}
+        self.cfg_seq_keys = keys
+        self.cfg_seq_slot = slot
+        self.cfg_seq_idx = 0
+        self.cfg_seq_active = True
+        # Clear target column across all bind rows so later old keys never trigger false duplicates.
+        for k in keys:
+            self._pad_action_slot(k)
+            self.cfg_draft.actions[k][slot] = Binding(BIND_NONE, 0)
+        self.cfg_row_idx = 1
+        self.cfg_col_idx = slot
+        self._start_game_capture(keys[0], slot, clear_warning=True)
+
+    def _cancel_sequential_capture(self, reason: str = "Sequential setup cancelled.") -> None:
+        if self.cfg_draft is not None and self.cfg_seq_backup:
+            self.cfg_draft.actions = {k: list(v) for k, v in self.cfg_seq_backup.items()}
+            self._pad_all_game_actions()
+        self.cfg_seq_active = False
+        self.cfg_seq_keys = []
+        self.cfg_seq_idx = 0
+        self.cfg_seq_backup = {}
+        self.cfg_capturing = False
+        self.cfg_warning = ""
+        self.poller.cancel_capture()
+        self.poller.sync_baseline(True)
+        self.show_toast(reason, COL_AMBER)
         self._dirty = True
 
     def _finish_game_capture(self, b: Binding) -> None:
         self.cfg_capturing = False
         self.poller.sync_baseline(True)
-        if self.cfg_capture_key == "ctrl_quit":
-            if b.kind == BIND_KEY and b.code in RESERVED_QUIT_VKS:
-                self.cfg_warning = f"Key '{b.to_display()}' is reserved for game hotkeys and cannot be assigned."
+        allow_esc = (self.cfg_capture_key == "ctrl_quit")
+        if not allow_esc and b.kind == BIND_KEY and b.code == VK_ESCAPE:
+            if self.cfg_seq_active:
+                self._cancel_sequential_capture()
+            return
+        if b.kind == BIND_KEY:
+            reason = reserved_hotkey_reason(b.code, allow_escape=allow_esc)
+            if reason is not None:
+                self.cfg_warning = f"Key '{b.to_display()}' is reserved ({reason}) and cannot be assigned."
+                if self.cfg_seq_active:
+                    self._start_game_capture(self.cfg_capture_key, self.cfg_capture_slot, clear_warning=False)
                 return
-        else:
-            if b.kind == BIND_KEY and b.code == VK_ESCAPE:
-                return
-            if b.kind == BIND_KEY and b.code in RESERVED_GAME_VKS:
-                self.cfg_warning = f"Key '{b.to_display()}' is reserved for game hotkeys and cannot be assigned."
-                return
+        dup_lbl = self._find_duplicate_binding(b, self.cfg_capture_key, self.cfg_capture_slot)
+        if dup_lbl is not None:
+            self.cfg_warning = f"'{b.to_display()}' is already assigned to '{dup_lbl}'. Choose a different input."
+            if self.cfg_seq_active:
+                self._start_game_capture(self.cfg_capture_key, self.cfg_capture_slot, clear_warning=False)
+            return
+
         assert self.cfg_draft is not None
-        binds = list(self.cfg_draft.actions.get(self.cfg_capture_key, []))
-        while len(binds) < self.cfg_capture_slot + 1:
-            binds.append(Binding(BIND_NONE, 0))
-        binds[self.cfg_capture_slot] = b
-        cleaned: List[Binding] = []
-        for x in binds:
-            if not x.is_none() and x not in cleaned:
-                cleaned.append(x)
-        self.cfg_draft.actions[self.cfg_capture_key] = cleaned[:MAX_BINDS]
+        self._pad_action_slot(self.cfg_capture_key)
+        self.cfg_draft.actions[self.cfg_capture_key][self.cfg_capture_slot] = b
         self.cfg_warning = ""
+
+        if self.cfg_seq_active:
+            self.cfg_seq_idx += 1
+            if self.cfg_seq_idx < len(self.cfg_seq_keys):
+                self.cfg_row_idx = 1 + self.cfg_seq_idx
+                self.cfg_col_idx = self.cfg_seq_slot
+                self._start_game_capture(self.cfg_seq_keys[self.cfg_seq_idx], self.cfg_seq_slot, clear_warning=True)
+            else:
+                slot_num = self.cfg_seq_slot + 1
+                self.cfg_seq_active = False
+                self.cfg_seq_keys = []
+                self.cfg_seq_idx = 0
+                self.cfg_seq_backup = {}
+                self.show_toast(f"Slot {slot_num} sequential setup complete! Save to apply.", COL_EMERALD)
 
     def _handle_game_cfg_actions(self, actions: set[str]) -> None:
         if "nav_back" in actions:
@@ -1223,7 +1340,12 @@ class ArcadeLauncher:
             return
 
         kind, key, _ = self.cfg_rows[self.cfg_row_idx]
-        if kind == "bind":
+        if kind == "seq_hdr":
+            if "nav_left" in actions or "nav_right" in actions:
+                self.cfg_col_idx = 1 - self.cfg_col_idx
+            if "nav_select" in actions:
+                self._start_sequential_capture(self.cfg_col_idx)
+        elif kind == "bind":
             if "nav_left" in actions or "nav_right" in actions:
                 self.cfg_col_idx = 1 - self.cfg_col_idx
             if "nav_select" in actions:
@@ -1244,6 +1366,7 @@ class ArcadeLauncher:
             self.screen = SCREEN_DETAIL
         elif idx == 1:  # Reset Defaults
             self.cfg_draft = GameConfig(actions=default_game_actions())
+            self._pad_all_game_actions()
             self.cfg_warning = ""
             self.show_toast("Reset to defaults (save to apply).", COL_AMBER)
         elif idx == 2:  # Cancel
@@ -1640,18 +1763,34 @@ class ArcadeLauncher:
         cfg = self.cfg_draft
         s = min(w / 1280.0, h / 720.0)
         pad = int(42 * s)
-        hdr_h = int(84 * s)
-        ftr_h = int(88 * s)
+        hdr_h = int(76 * s)
+        ftr_h = int(80 * s)
 
         self._fill_rect(hdc, 0, 0, w, hdr_h, COL_HEADER)
         self._fill_rect(hdc, 0, hdr_h - 1, w, hdr_h, COL_BORDER)
-        self._text(hdc, f"CONFIGURE  —  {spec.display_name or spec.title}", pad, 0, w - pad - 280, hdr_h, COL_TEXT, int(24 * s), FW_BOLD)
-        self._text(hdc, "Enter: Bind/Cycle   •   Del: Clear Slot   •   Esc: Back", w - 460, 0, w - pad, hdr_h, COL_TEXT_DIM, int(13 * s), FW_NORMAL, DT_RIGHT | DT_VCENTER | DT_SINGLELINE)
+        self._text(hdc, f"CONFIGURE  —  {spec.display_name or spec.title}", pad, 0, w - pad - 320, hdr_h, COL_TEXT, int(23 * s), FW_BOLD)
+        self._text(hdc, "Enter: Bind/Cycle   •   Del: Clear Slot   •   Esc: Back", w - 480, 0, w - pad, hdr_h, COL_TEXT_DIM, int(13 * s), FW_NORMAL, DT_RIGHT | DT_VCENTER | DT_SINGLELINE)
 
-        list_y1 = hdr_h + int(18 * s)
-        warn_h = int(34 * s) if self.cfg_warning else 0
-        list_y2 = h - ftr_h - int(14 * s) - warn_h
-        row_h = int(38 * s)
+        y_top = hdr_h + int(12 * s)
+        if self.cfg_seq_active and 0 <= self.cfg_seq_idx < len(self.cfg_seq_keys):
+            banner_h = int(42 * s)
+            cur_key = self.cfg_seq_keys[self.cfg_seq_idx]
+            cur_label = next((lbl for knd, k, lbl in self.cfg_rows if knd == "bind" and k == cur_key), cur_key)
+            hint = "Esc allowed here • Wait 5s or click to finish" if cur_key == "ctrl_quit" else "Esc: Cancel wizard"
+            banner_txt = f"SEQUENTIAL SETUP (SLOT {self.cfg_seq_slot + 1}) — Step {self.cfg_seq_idx + 1}/{len(self.cfg_seq_keys)}: Press input for '{cur_label}'   ({hint})"
+            self._round_box(hdc, pad, y_top, w - pad, y_top + banner_h, COL_CARD_SEL, COL_CYAN, radius=10, border_w=2)
+            self._text(hdc, banner_txt, pad + int(16 * s), y_top, w - pad - int(16 * s), y_top + banner_h, COL_CYAN, int(14 * s), FW_BOLD, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
+            y_top += banner_h + int(10 * s)
+
+        legend_h = int(52 * s)
+        legend_y2 = h - ftr_h - int(10 * s)
+        legend_y1 = legend_y2 - legend_h
+        warn_h = int(28 * s) if self.cfg_warning else 0
+        warn_gap = int(6 * s) if self.cfg_warning else 0
+
+        list_y1 = y_top
+        list_y2 = legend_y1 - warn_h - warn_gap - int(12 * s)
+        row_h = int(36 * s)
         visible_rows = max(4, (list_y2 - list_y1) // row_h)
         total = len(self.cfg_rows)
 
@@ -1664,24 +1803,42 @@ class ArcadeLauncher:
 
         self._round_box(hdc, pad, list_y1 - 6, w - pad, list_y2 + 6, COL_CARD, COL_BORDER, radius=12)
 
+        slot_w = int(190 * s)
+        slot_gap = int(14 * s)
+        sx1 = w - pad - int(22 * s) - slot_w * 2 - slot_gap
+
         y = list_y1
         for idx in range(self.cfg_scroll, min(total, self.cfg_scroll + visible_rows)):
             kind, key, label = self.cfg_rows[idx]
             is_row_sel = (self.cfg_row_idx == idx)
             if is_row_sel:
                 self._fill_rect(hdc, pad + 8, y + 2, w - pad - 8, y + row_h - 2, COL_CARD_SEL)
-            prefix = "[KEY] " if kind == "bind" else "[SET] "
-            pcol = COL_CYAN if kind == "bind" else COL_AMBER
-            self._text(hdc, prefix, pad + int(20 * s), y, pad + int(86 * s), y + row_h, pcol, int(12 * s), FW_BOLD, face="Consolas")
-            self._text(hdc, label, pad + int(86 * s), y, w // 2, y + row_h, COL_TEXT if is_row_sel else COL_TEXT_DIM, int(15 * s), FW_SEMIBOLD if is_row_sel else FW_NORMAL)
 
-            if kind == "bind":
-                binds = cfg.actions.get(key, [])
-                slot_w = int(190 * s)
-                gap = int(14 * s)
-                sx1 = w - pad - int(22 * s) - slot_w * 2 - gap
+            if kind == "seq_hdr":
+                self._text(hdc, "[WIZ] ", pad + int(20 * s), y, pad + int(86 * s), y + row_h, COL_EMERALD, int(12 * s), FW_BOLD, face="Consolas")
+                self._text(hdc, label, pad + int(86 * s), y, w // 2, y + row_h, COL_TEXT if is_row_sel else COL_TEXT_DIM, int(14 * s), FW_BOLD if is_row_sel else FW_SEMIBOLD)
                 for slot in (0, 1):
-                    bx1 = sx1 + slot * (slot_w + gap)
+                    bx1 = sx1 + slot * (slot_w + slot_gap)
+                    bx2 = bx1 + slot_w
+                    selected = (is_row_sel and self.cfg_col_idx == slot)
+                    def _mk_seq_cb(sl: int) -> Callable[[], None]:
+                        def _cb() -> None:
+                            self.cfg_row_idx = 0
+                            self.cfg_col_idx = sl
+                            self._start_sequential_capture(sl)
+                        return _cb
+                    self._draw_button(
+                        hdc, bx1, y + 3, bx2, y + row_h - 3,
+                        f"Bind All (Slot {slot + 1})", selected, _mk_seq_cb(slot),
+                        base_color=_rgb(15, 76, 117), sel_color=COL_BTN_SEL,
+                        text_color=COL_TEXT, px=int(13 * s),
+                    )
+            elif kind == "bind":
+                self._text(hdc, "[KEY] ", pad + int(20 * s), y, pad + int(86 * s), y + row_h, COL_CYAN, int(12 * s), FW_BOLD, face="Consolas")
+                self._text(hdc, label, pad + int(86 * s), y, w // 2, y + row_h, COL_TEXT if is_row_sel else COL_TEXT_DIM, int(14 * s), FW_SEMIBOLD if is_row_sel else FW_NORMAL)
+                binds = cfg.actions.get(key, [])
+                for slot in (0, 1):
+                    bx1 = sx1 + slot * (slot_w + slot_gap)
                     bx2 = bx1 + slot_w
                     lbl = binds[slot].to_display() if slot < len(binds) else "—"
                     if self.cfg_capturing and self.cfg_capture_key == key and self.cfg_capture_slot == slot:
@@ -1697,8 +1854,10 @@ class ArcadeLauncher:
                             self.cfg_col_idx = sl
                             self._start_game_capture(k, sl)
                         return _cb
-                    self._draw_button(hdc, bx1, y + 4, bx2, y + row_h - 4, lbl, selected, _mk_bind_cb(idx, slot, key), px=int(13 * s))
+                    self._draw_button(hdc, bx1, y + 3, bx2, y + row_h - 3, lbl, selected, _mk_bind_cb(idx, slot, key), px=int(13 * s))
             else:
+                self._text(hdc, "[SET] ", pad + int(20 * s), y, pad + int(86 * s), y + row_h, COL_AMBER, int(12 * s), FW_BOLD, face="Consolas")
+                self._text(hdc, label, pad + int(86 * s), y, w // 2, y + row_h, COL_TEXT if is_row_sel else COL_TEXT_DIM, int(14 * s), FW_SEMIBOLD if is_row_sel else FW_NORMAL)
                 val_txt = f"<   {self._setting_value_label(key, cfg)}   >"
                 vx1 = w - pad - int(22 * s) - int(280 * s)
                 vx2 = w - pad - int(22 * s)
@@ -1707,24 +1866,32 @@ class ArcadeLauncher:
                         self.cfg_row_idx = ri
                         self._cycle_setting(k, 1)
                     return _cb
-                self._draw_button(hdc, vx1, y + 4, vx2, y + row_h - 4, val_txt, is_row_sel, _mk_cyc_cb(idx, key), px=int(14 * s))
+                self._draw_button(hdc, vx1, y + 3, vx2, y + row_h - 3, val_txt, is_row_sel, _mk_cyc_cb(idx, key), px=int(13 * s))
             y += row_h
 
         if self.cfg_warning:
-            wy = list_y2 + int(10 * s)
-            self._text(hdc, self.cfg_warning, pad, wy, w - pad, wy + warn_h, COL_RED, int(14 * s), FW_SEMIBOLD, DT_CENTER | DT_VCENTER | DT_SINGLELINE)
+            wy = legend_y1 - warn_h - warn_gap
+            self._text(hdc, self.cfg_warning, pad, wy, w - pad, wy + warn_h, COL_RED, int(13 * s), FW_SEMIBOLD, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
+
+        # Always-visible Reserved Hotkeys legend
+        self._round_box(hdc, pad, legend_y1, w - pad, legend_y2, COL_PANEL, COL_BORDER, radius=10)
+        line1 = "RESERVED HOTKEYS:  P: Pause/Resume   •   M: Mute   •   F2: Hard Reset   •   F5: Quicksave   •   F9: Quickload"
+        line2 = "F6: Cycle CRT   •   F11: Fullscreen   •   F12: Screenshot   •   Esc: Quit (only for Quit to Launcher)"
+        mid_ly = legend_y1 + legend_h // 2
+        self._text(hdc, line1, pad + int(16 * s), legend_y1 + int(3 * s), w - pad - int(16 * s), mid_ly, COL_AMBER, int(12 * s), FW_SEMIBOLD, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
+        self._text(hdc, line2, pad + int(16 * s), mid_ly, w - pad - int(16 * s), legend_y2 - int(3 * s), COL_TEXT_DIM, int(12 * s), FW_NORMAL, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
 
         # Footer
         fy1 = h - ftr_h
         self._fill_rect(hdc, 0, fy1, w, h, COL_HEADER)
         self._fill_rect(hdc, 0, fy1, w, fy1 + 1, COL_BORDER)
         footer_btns = [("Save & Back", COL_BTN_PLAY, _rgb(16, 163, 114)), ("Reset Defaults", COL_BTN, COL_BTN_SEL), ("Cancel", COL_BTN, COL_BTN_SEL)]
-        bw, bh, bgap = int(200 * s), int(48 * s), int(20 * s)
+        bw, bh, bgap = int(200 * s), int(46 * s), int(20 * s)
         bx = (w - (bw * 3 + bgap * 2)) // 2
         by = fy1 + (ftr_h - bh) // 2
         for i, (lbl, bc, sc) in enumerate(footer_btns):
             sel = (self.cfg_row_idx == total and self.cfg_col_idx == i)
-            self._draw_button(hdc, bx, by, bx + bw, by + bh, lbl, sel, lambda ii=i: self._activate_game_cfg_footer(ii), base_color=bc, sel_color=sc, px=int(16 * s))
+            self._draw_button(hdc, bx, by, bx + bw, by + bh, lbl, sel, lambda ii=i: self._activate_game_cfg_footer(ii), base_color=bc, sel_color=sc, px=int(15 * s))
             bx += bw + bgap
 
     # ---- Render Screen 4: Launcher Controls ----
@@ -1866,6 +2033,50 @@ def run_smoke_test() -> int:
 
             app._open_game_cfg(app.games[0])
             app._render(mem_dc)
+
+            # Verify RESERVED_HOTKEY_INFO covers all RESERVED_GAME_VKS
+            info_vks = {vk for vk, _, _ in RESERVED_HOTKEY_INFO}
+            assert info_vks == set(RESERVED_GAME_VKS), f"Mismatch: {info_vks} vs {RESERVED_GAME_VKS}"
+
+            # Verify sequential capture validation (reserved + duplicate + completion)
+            app._start_sequential_capture(0)
+            assert app.cfg_seq_active and app.cfg_seq_idx == 0
+            app._render(mem_dc)
+
+            # Step 0: reject reserved key P
+            app._finish_game_capture(Binding(BIND_KEY, ord("P")))
+            assert app.cfg_seq_active and app.cfg_seq_idx == 0
+            assert "Pause" in app.cfg_warning, app.cfg_warning
+
+            # Step 0: accept KEY_A
+            app._finish_game_capture(Binding(BIND_KEY, ord("A")))
+            assert app.cfg_seq_active and app.cfg_seq_idx == 1
+
+            # Step 1: reject duplicate KEY_A
+            app._finish_game_capture(Binding(BIND_KEY, ord("A")))
+            assert app.cfg_seq_active and app.cfg_seq_idx == 1
+            assert "already assigned" in app.cfg_warning, app.cfg_warning
+
+            # Complete remaining steps with unique keys (avoiding any existing Slot 2 keys)
+            used = {
+                b for k, bl in app.cfg_draft.actions.items()
+                for b in bl if not b.is_none()
+            }
+            candidates = [
+                Binding(BIND_KEY, ord(c))
+                for c in "BDFGHIJKLNOQRSTUVWXYZ0123456789"
+                if ord(c) not in RESERVED_GAME_VKS
+            ]
+            while app.cfg_seq_active:
+                cur_key = app.cfg_seq_keys[app.cfg_seq_idx]
+                if cur_key == "ctrl_quit":
+                    app._finish_game_capture(Binding(BIND_KEY, VK_ESCAPE))
+                else:
+                    pick = next(c for c in candidates if c not in used)
+                    used.add(pick)
+                    app._finish_game_capture(pick)
+            assert not app.cfg_seq_active
+            print("[SMOKE] Sequential capture validation passed (reserved + duplicate + Esc quit)")
 
         app._open_launcher_controls()
         app._render(mem_dc)

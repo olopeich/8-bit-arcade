@@ -514,6 +514,385 @@ def _looks_ascii_word(hi: int, lo: int) -> bool:
     return (0x41 <= hi <= 0x7A) and (0x41 <= lo <= 0x7A)
 
 
+def _cus117_bank_to_page(bk16: int, mmu_pages: Dict[int, bytes]) -> Optional[int]:
+    if 0x200 <= bk16 <= 0x3FF:
+        va = bk16 * 0x2000
+        pp = (((va >> 19) & 7) << 3) | ((va >> 13) & 7)
+        return pp if pp in mmu_pages else None
+    return None
+
+
+def _harvest_m6809_mmu_entries(
+    rom_img: M6809RomImage,
+    existing_entries: Dict[int, str],
+    *,
+    initial_seeds: Iterable[int] | None = None,
+    max_rounds: int = 16,
+) -> Dict[int, str]:
+    """MMU-aware static jump-table harvester for CUS117 multi-window MC6809 images.
+
+    Supports:
+      M1: Direct indexed jump tables (`LDX/Y/U #tbl; ...; JMP/JSR [A/B/D, reg]`
+          and `LEAX tbl,PCR; ...; LDD A/B,X; JMP D,X`).
+      M2: 4-byte `[bank16, addr16]` CUS117 banked dispatch tables
+          (`LDX #tbl; ...; LDD ,X++; STD $E000+win*0x200; JSR [,X]`).
+      M3: 2-level pointer tables (`LDX #tbl; ...; LDX A/B/D,X; ...; JSR [A/B/D,X]` / `[,X]`).
+      M4: Helper jump-table callers (direct `JSR/BSR/LBSR` callers loading `LDX/Y/U #tbl`).
+    """
+    mmu_pages = rom_img.mmu_pages or {}
+    if not mmu_pages:
+        return {}
+
+    all_entries: Dict[int, str] = {k: c for k, c in existing_entries.items() if rom_img.is_rom_key(k)}
+    discovered: Dict[int, str] = {}
+    clean_cache: Dict[int, bool] = {}
+
+    def read_u8_page(page: int, addr: int) -> Optional[int]:
+        pdata = mmu_pages.get(page)
+        if pdata is None:
+            return None
+        off = addr & 0x1FFF
+        return pdata[off] if off < len(pdata) else None
+
+    def read_u16_page(page: int, addr: int) -> Optional[int]:
+        off = addr & 0x1FFF
+        pdata = mmu_pages.get(page)
+        if pdata is None or off + 1 >= len(pdata):
+            return None
+        return (pdata[off] << 8) | pdata[off + 1]
+
+    def is_ascii_run(page: int, addr: int) -> bool:
+        pdata = mmu_pages.get(page)
+        if pdata is None:
+            return False
+        off = addr & 0x1FFF
+        if off + 6 > len(pdata):
+            return False
+        return all(0x20 <= b < 0x7F for b in pdata[off : off + 6])
+
+    def quick_clean(k: int) -> bool:
+        b, p = split_key(k)
+        if p < 0x4000 or p >= 0xFFF0 or not rom_img.is_rom_key(k):
+            return False
+        win = p >> 13
+        cur = p
+        for _ in range(32):
+            if (cur >> 13) != win or not rom_img.is_rom_addr(cur, b):
+                return False
+            ins = decode_m6809(lambda a, _b=b: rom_img.read8(a, _b), cur)
+            if ins.flow == "illegal" or ins.size == 0:
+                return False
+            if ins.flow in ("ret", "jump", "ind_jump", "cond_jump", "sync", "cwai", "swi"):
+                return True
+            cur = (cur + ins.size) & 0xFFFF
+        return True
+
+    def full_clean(tk: int) -> bool:
+        if tk not in clean_cache:
+            r = analyze_m6809(
+                rom_img,
+                extra_entries=[tk],
+                initial_seeds=[tk],
+                include_vectors=False,
+            )
+            clean_cache[tk] = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
+        return clean_cache[tk]
+
+    def resolve_page(addr: int, cur_page: int, cur_pc: int, win_map: Dict[int, int]) -> Optional[int]:
+        w = (addr >> 13) & 7
+        if w in win_map:
+            return win_map[w]
+        if w == ((cur_pc >> 13) & 7):
+            return cur_page
+        return rom_img.mmu_default_windows.get(w)
+
+    def add_candidate(tk: int, tag: str) -> bool:
+        if tk in all_entries:
+            return False
+        if not quick_clean(tk) or not full_clean(tk):
+            return False
+        all_entries[tk] = tag
+        discovered[tk] = tag
+        return True
+
+    def scan_u16_table(
+        tbl_page: int,
+        tbl_addr: int,
+        cur_page: int,
+        cur_pc: int,
+        win_map: Dict[int, int],
+        code_bytes: Set[int],
+        tag: str,
+        max_entries: int = 128,
+    ) -> int:
+        if is_ascii_run(tbl_page, tbl_addr):
+            return 0
+        added = 0
+        tbl_win = (tbl_addr >> 13) & 7
+        off_start = tbl_addr & 0x1FFF
+        for i in range(max_entries):
+            if off_start + i * 2 + 1 >= 0x2000:
+                break
+            cur_addr = (tbl_addr & 0xE000) | (off_start + i * 2)
+            cur_key = (tbl_page << 16) | cur_addr
+            if cur_key in code_bytes or ((cur_key + 1) in code_bytes):
+                break
+            ptr = read_u16_page(tbl_page, cur_addr)
+            if ptr is None or ptr < 0x4000 or ptr >= 0xFFF0:
+                break
+            if is_ascii_run(tbl_page, cur_addr):
+                break
+            tgt_page = tbl_page if ((ptr >> 13) & 7) == tbl_win else resolve_page(ptr, cur_page, cur_pc, win_map)
+            if tgt_page is None:
+                break
+            tk = (tgt_page << 16) | ptr
+            if not quick_clean(tk) or not full_clean(tk):
+                break
+            if add_candidate(tk, tag):
+                added += 1
+        return added
+
+    for _round in range(max_rounds):
+        res = analyze_m6809(
+            rom_img,
+            extra_entries=sorted(all_entries.keys()),
+            initial_seeds=initial_seeds,
+        )
+
+        # Build code_bytes set, block index, and per-block CUS117 window maps
+        code_bytes: Set[int] = set()
+        key_to_blk: Dict[int, Tuple[List[Tuple[int, int, object]], int]] = {}
+        block_exit_wins: Dict[int, Dict[int, int]] = {}
+        block_by_start: Dict[int, List[Tuple[int, int, object]]] = {}
+        succ_preds: Dict[int, List[int]] = {}
+        callers_of: Dict[int, List[Tuple[int, int]]] = {}  # target_sk -> [(caller_sk, idx_in_caller)]
+
+        for sk, blk in res.blocks:
+            b, p = split_key(sk)
+            cur = p
+            pcs: List[Tuple[int, int, object]] = []
+            local_wins: Dict[int, int] = {}
+            last_d_imm: Optional[int] = None
+            for i, ins in enumerate(blk):
+                k = (b << 16) | cur
+                for off in range(ins.size):
+                    code_bytes.add((b << 16) | ((cur + off) & 0xFFFF))
+                pcs.append((k, cur, ins))
+                key_to_blk[k] = (pcs, i)
+
+                if ins.op == "LDD" and ins.mode == "imm16" and ins.imm is not None:
+                    last_d_imm = ins.imm
+                elif ins.op == "STD" and ins.mode == "ext" and ins.imm is not None and 0xE000 <= ins.imm <= 0xEE00 and (ins.imm & 0x1FF) == 0:
+                    if last_d_imm is not None:
+                        win = (ins.imm - 0xE000) >> 9
+                        pp = _cus117_bank_to_page(last_d_imm, mmu_pages)
+                        if pp is not None:
+                            local_wins[win] = pp
+                elif ins.op == "STD" and ins.mode == "dir":
+                    pass
+                elif ins.op in ("LD", "ADD", "SUB", "ADC", "SBC", "AND", "OR", "EOR", "ADDD", "SUBD", "CLR", "INC", "DEC", "NEG", "COM", "ASL", "ASR", "LSR", "ROL", "ROR", "TFR", "EXG", "PULS", "PULU"):
+                    last_d_imm = None
+
+                if ins.target is not None and ((ins.target >> 13) & 7) == (cur >> 13):
+                    tgt_sk = (b << 16) | ins.target
+                    if ins.flow in ("call", "cond_call"):
+                        callers_of.setdefault(tgt_sk, []).append((sk, i))
+                    elif ins.flow in ("jump", "branch", "cond_jump"):
+                        succ_preds.setdefault(tgt_sk, []).append(sk)
+
+                cur = (cur + ins.size) & 0xFFFF
+
+            block_by_start[sk] = pcs
+            block_exit_wins[sk] = local_wins
+            if pcs:
+                last_ins = pcs[-1][2]
+                if last_ins.flow not in ("ret", "jump", "ind_jump", "sync", "cwai", "swi"):
+                    if (cur >> 13) == (p >> 13):
+                        succ_preds.setdefault((b << 16) | cur, []).append(sk)
+
+        # 1-hop predecessor window propagation (keep window only if all defining preds agree)
+        block_entry_wins: Dict[int, Dict[int, int]] = {}
+        for sk in block_by_start:
+            preds = succ_preds.get(sk, [])
+            if not preds:
+                block_entry_wins[sk] = {}
+                continue
+            merged: Dict[int, Optional[int]] = {}
+            for pr in preds:
+                for w, pp in block_exit_wins.get(pr, {}).items():
+                    if w not in merged:
+                        merged[w] = pp
+                    elif merged[w] != pp:
+                        merged[w] = None
+            block_entry_wins[sk] = {w: pp for w, pp in merged.items() if pp is not None}
+
+        added_round = 0
+
+        def build_win_map_at(sk: int, pcs: List[Tuple[int, int, object]], idx: int) -> Dict[int, int]:
+            wm = dict(block_entry_wins.get(sk, {}))
+            last_d: Optional[int] = None
+            for _, _, ins in pcs[: idx + 1]:
+                if ins.op == "LDD" and ins.mode == "imm16" and ins.imm is not None:
+                    last_d = ins.imm
+                elif ins.op == "STD" and ins.mode == "ext" and ins.imm is not None and 0xE000 <= ins.imm <= 0xEE00 and (ins.imm & 0x1FF) == 0:
+                    if last_d is not None:
+                        win = (ins.imm - 0xE000) >> 9
+                        pp = _cus117_bank_to_page(last_d, mmu_pages)
+                        if pp is not None:
+                            wm[win] = pp
+                elif ins.op == "STD" and ins.mode == "dir":
+                    pass
+                elif ins.op in ("LD", "ADD", "SUB", "ADC", "SBC", "AND", "OR", "EOR", "ADDD", "SUBD", "CLR", "INC", "DEC", "NEG", "COM", "ASL", "ASR", "LSR", "ROL", "ROR", "TFR", "EXG", "PULS", "PULU"):
+                    last_d = None
+            return wm
+
+        # Build start key lookup for each instruction key
+        key_to_sk: Dict[int, int] = {}
+        for sk, pcs in block_by_start.items():
+            for pk, _, _ in pcs:
+                key_to_sk[pk] = sk
+
+        for k, _ in res.indirect_sites:
+            if k not in key_to_blk:
+                continue
+            pcs, idx = key_to_blk[k]
+            sk = key_to_sk[k]
+            cur_page, cur_pc = split_key(k)
+            ins = pcs[idx][2]
+            if not ins.idx:
+                continue
+            reg = ins.idx.get("reg")
+            kind = ins.idx.get("kind")
+            is_ind = bool(ins.idx.get("indirect"))
+            win_map = build_win_map_at(sk, pcs, idx)
+
+            if not reg or reg not in ("X", "Y", "U"):
+                continue
+
+            # Pattern M2: CUS117 4-byte [bank16, addr16] dispatch table (`JSR/JMP [,reg]`)
+            if is_ind and kind == "zero":
+                tgt_win: Optional[int] = None
+                tbl_addr: Optional[int] = None
+                saw_postinc2 = False
+                for _, _, pi in reversed(pcs[max(0, idx - 12) : idx]):
+                    if tgt_win is None and pi.op == "STD" and pi.mode == "ext" and pi.imm is not None and 0xE000 <= pi.imm <= 0xEE00 and (pi.imm & 0x1FF) == 0:
+                        tgt_win = (pi.imm - 0xE000) >> 9
+                    elif pi.op == "LDD" and pi.mode == "idx" and pi.idx and pi.idx.get("kind") == "postinc2" and pi.idx.get("reg") == reg:
+                        saw_postinc2 = True
+                    elif pi.op == f"LD{reg}" and pi.mode == "imm16" and pi.imm is not None:
+                        tbl_addr = pi.imm
+                        break
+                if tgt_win is not None and saw_postinc2 and tbl_addr is not None:
+                    tbl_page = resolve_page(tbl_addr, cur_page, cur_pc, win_map)
+                    if tbl_page is not None:
+                        tbl_win = (tbl_addr >> 13) & 7
+                        off_start = tbl_addr & 0x1FFF
+                        tag = f"auto mmu bank-tbl 0x{tbl_addr:04X} via {fmt_key(k)}"
+                        for i in range(256):
+                            if off_start + i * 4 + 3 >= 0x2000:
+                                break
+                            rec_addr = (tbl_addr & 0xE000) | (off_start + i * 4)
+                            bk16 = read_u16_page(tbl_page, rec_addr)
+                            ad16 = read_u16_page(tbl_page, (rec_addr + 2) & 0xFFFF)
+                            if bk16 is None or ad16 is None:
+                                break
+                            pp = _cus117_bank_to_page(bk16, mmu_pages)
+                            if pp is None:
+                                break
+                            if ((ad16 >> 13) & 7) == tgt_win:
+                                tk = (pp << 16) | ad16
+                            elif ((ad16 >> 13) & 7) == tbl_win:
+                                tk = (tbl_page << 16) | ad16
+                            else:
+                                break
+                            if add_candidate(tk, tag):
+                                added_round += 1
+                    continue
+
+            if not (
+                (is_ind and kind in ("acc_a", "acc_b", "acc_d"))
+                or (not is_ind and kind == "acc_d")
+            ):
+                continue
+
+            # Look back for LD{reg} #tbl / LEA{reg} tbl,PCR and optional 2-level LD{reg} A/B/D,reg
+            tbl_addr: Optional[int] = None
+            two_level = False
+            saw_reg_load_imm = False
+            for _, _, pi in reversed(pcs[max(0, idx - 12) : idx]):
+                if pi.op == f"LD{reg}":
+                    if pi.mode == "imm16" and pi.imm is not None:
+                        tbl_addr = pi.imm
+                        saw_reg_load_imm = True
+                        break
+                    if (
+                        pi.mode == "idx"
+                        and pi.idx
+                        and not pi.idx.get("indirect")
+                        and pi.idx.get("reg") == reg
+                        and pi.idx.get("kind") in ("acc_a", "acc_b", "acc_d")
+                    ):
+                        two_level = True
+                elif pi.op == f"LEA{reg}" and pi.mode == "idx" and pi.idx and pi.idx.get("pc_rel_ea") is not None:
+                    tbl_addr = int(pi.idx["pc_rel_ea"]) & 0xFFFF
+                    saw_reg_load_imm = True
+                    break
+
+            if saw_reg_load_imm and tbl_addr is not None:
+                tbl_page = resolve_page(tbl_addr, cur_page, cur_pc, win_map)
+                if tbl_page is None:
+                    continue
+                if two_level:
+                    # Pattern M3: 2-level pointer table
+                    tbl_win = (tbl_addr >> 13) & 7
+                    off_start = tbl_addr & 0x1FFF
+                    for i in range(64):
+                        if off_start + i * 2 + 1 >= 0x2000:
+                            break
+                        rec_addr = (tbl_addr & 0xE000) | (off_start + i * 2)
+                        if ((tbl_page << 16) | rec_addr) in code_bytes:
+                            break
+                        sub = read_u16_page(tbl_page, rec_addr)
+                        if sub is None or sub < 0x4000 or sub >= 0xFFF0:
+                            break
+                        sub_page = tbl_page if ((sub >> 13) & 7) == tbl_win else resolve_page(sub, cur_page, cur_pc, win_map)
+                        if sub_page is None or ((sub_page << 16) | sub) in code_bytes:
+                            break
+                        tag = f"auto mmu 2lvl 0x{tbl_addr:04X}->0x{sub:04X} via {fmt_key(k)}"
+                        added_round += scan_u16_table(
+                            sub_page, sub, cur_page, cur_pc, win_map, code_bytes, tag, max_entries=24
+                        )
+                else:
+                    # Pattern M1: direct jump table
+                    tag = f"auto mmu tbl 0x{tbl_addr:04X} via {fmt_key(k)}"
+                    added_round += scan_u16_table(
+                        tbl_page, tbl_addr, cur_page, cur_pc, win_map, code_bytes, tag, max_entries=128
+                    )
+            elif not saw_reg_load_imm:
+                # Pattern M4: helper jump-table callers loading `LD{reg} #tbl` before JSR/BSR/LBSR
+                for c_sk, c_idx in callers_of.get(sk, []):
+                    c_pcs = block_by_start.get(c_sk, [])
+                    c_wm = build_win_map_at(c_sk, c_pcs, c_idx)
+                    c_page, c_pc = split_key(c_pcs[c_idx][0])
+                    c_tbl: Optional[int] = None
+                    for _, _, cpi in reversed(c_pcs[max(0, c_idx - 6) : c_idx]):
+                        if cpi.op == f"LD{reg}" and cpi.mode == "imm16" and cpi.imm is not None:
+                            c_tbl = cpi.imm
+                            break
+                    if c_tbl is not None:
+                        c_tbl_page = resolve_page(c_tbl, c_page, c_pc, c_wm)
+                        if c_tbl_page is not None:
+                            tag = f"auto mmu helper-tbl 0x{c_tbl:04X} via {fmt_key(c_pcs[c_idx][0])}->{fmt_key(k)}"
+                            added_round += scan_u16_table(
+                                c_tbl_page, c_tbl, c_page, c_pc, c_wm, code_bytes, tag, max_entries=128
+                            )
+
+        if added_round == 0:
+            break
+
+    return discovered
+
+
 def harvest_m6809_entries(
     rom_img: M6809RomImage,
     existing_entries: Dict[int, str],
@@ -528,6 +907,13 @@ def harvest_m6809_entries(
 
     Returns a dict of ONLY newly discovered `{key24: comment}` entries.
     """
+    if rom_img.is_mmu:
+        return _harvest_m6809_mmu_entries(
+            rom_img,
+            existing_entries,
+            initial_seeds=initial_seeds,
+            max_rounds=max_rounds,
+        )
     all_entries: Dict[int, str] = {k: c for k, c in existing_entries.items() if rom_img.is_rom_key(k)}
     discovered: Dict[int, str] = {}
     clean_cache: Dict[int, bool] = {}

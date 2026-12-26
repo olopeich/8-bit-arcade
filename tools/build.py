@@ -131,6 +131,27 @@ def build_m6809_rom_image_for(
                 for b in range(16)
             },
         )
+    if layout == "fixed_c000":
+        return M6809RomImage(
+            fixed_regions=[(0xC000, rom_bytes[0x0000:0x4000])],
+            bank_start=0,
+            bank_end=0,
+            banks={},
+        )
+    if layout == "namcos1_main":
+        pages = {p: rom_bytes[p * 0x2000 : (p + 1) * 0x2000] for p in range(len(rom_bytes) // 0x2000)}
+        return M6809RomImage(
+            fixed_regions=[],
+            mmu_pages=pages,
+            mmu_default_windows={4: 58, 5: 61, 6: 62, 7: 63},
+        )
+    if layout == "namcos1_sub":
+        pages = {p: rom_bytes[p * 0x2000 : (p + 1) * 0x2000] for p in range(len(rom_bytes) // 0x2000)}
+        return M6809RomImage(
+            fixed_regions=[],
+            mmu_pages=pages,
+            mmu_default_windows={3: 40, 6: 46, 7: 47},
+        )
     raise ValueError(f"Unsupported MC6809 bank_layout: {layout!r}")
 
 
@@ -181,6 +202,10 @@ CPU_UNITS: Dict[str, List[Tuple[str, List[str]]]] = {
         ("common/m6809rt.c",    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/m68705.c",     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/taito68705.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    "m6809_namcos1": [
+        ("common/m6809rt.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("common/m6803rt.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
     ],
     "m6502": [
         ("common/m6502rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
@@ -445,7 +470,7 @@ def ensure_generated_c(
         )
         return True, added_count
 
-    if spec.cpu in ("m6809", "m6809_dual"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
         rom_img = build_m6809_rom_image(spec, main_rom)
         added_count, added_addrs = merge_missing_into_extra_24(
             missing_path, extra_path, rom_img, clear_missing=True
@@ -760,9 +785,11 @@ def ensure_sub_generated_c(
             f"blocks={len(res_sub.blocks)} | cov={pct:.2f}% | ind={len(res_sub.indirect_sites)} | illegal={len(res_sub.illegal_sites)}"
         )
         return True, 0
-    if spec.sub_cpu != "m6809" or not regions or "sub" not in regions:
+    sub_rom = regions.get("sub") if regions else None
+    if sub_rom is None and regions and spec.sub_bank_layout == "namcos1_sub":
+        sub_rom = regions.get("mainrom")
+    if spec.sub_cpu != "m6809" or sub_rom is None:
         return False, 0
-    sub_rom = regions["sub"]
     sub_extra = Path(spec.sub_extra_entries) if spec.sub_extra_entries else (out_dir / "sub_extra_entries.txt")
     sub_missing = Path(spec.sub_missing_file) if spec.sub_missing_file else (out_dir / "sub_missing.txt")
     rom_img = build_m6809_rom_image_for(
@@ -848,34 +875,69 @@ def ensure_sound_generated_c(
     regions: Dict[str, bytes] | None,
     out_dir: Path,
     obj_dir: Path,
-) -> bool:
-    """Regenerate gen/<game>/{z80,m6809}_sound_gen.* if spec has a recompiled sound CPU."""
+    auto_harvest: bool = True,
+    force_harvest: bool = False,
+) -> Tuple[bool, int]:
+    """Regenerate gen/<game>/{z80,m6809,m6803}_sound_gen.* if spec has a recompiled sound CPU."""
     if not regions or "audiocpu" not in regions:
-        return False
+        return False, 0
     snd_rom = regions["audiocpu"]
     snd_extra = Path(spec.sound_extra_entries) if spec.sound_extra_entries else None
+    added_count = 0
 
     if spec.sound_cpu == "m6809":
+        snd_layout = spec.sound_bank_layout or "fixed_high"
+        rom_img = build_m6809_rom_image_for(snd_layout, 0, 0, snd_rom)
+        if spec.sound_missing_file and snd_extra is not None:
+            snd_missing = Path(spec.sound_missing_file)
+            added_count, added_addrs = merge_missing_into_extra_24(
+                snd_missing, snd_extra, rom_img, clear_missing=True
+            )
+            if added_count > 0:
+                print(
+                    f"[MERGE-SND] ({spec.id}) +{added_count} entry/entries from '{snd_missing}' -> '{snd_extra}': "
+                    + ", ".join(fmt_key(a) for a in added_addrs)
+                )
         gen_h = out_dir / "m6809_sound_gen.h"
         gen_c = out_dir / "m6809_sound_gen.c"
         stamp = obj_dir / "sound_extra_used.sha1"
         ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
-        stamp_val = f"sharded-v1|{ehash}"
+        stamp_val = f"sharded-v1|{snd_layout}|{ehash}"
         need_gen = (
-            not gen_h.exists()
+            force_harvest
+            or not gen_h.exists()
             or not gen_c.exists()
             or not stamp.exists()
             or stamp.read_text(encoding="utf-8").strip() != stamp_val
         )
         if not need_gen:
-            return False
+            return False, added_count
 
-        rom_img = build_m6809_rom_image_for("fixed_high", 0, 0, snd_rom)
-        extra_addrs = (
-            [a for a, _ in load_addr_file_24(snd_extra) if rom_img.is_rom_key(a)]
+        existing_map = (
+            {a: c for a, c in load_addr_file_24(snd_extra) if rom_img.is_rom_key(a)}
             if (snd_extra and snd_extra.exists())
-            else []
+            else {}
         )
+        if auto_harvest and snd_extra is not None:
+            new_map = harvest_m6809_entries(rom_img, existing_map)
+            if new_map:
+                existing_map.update(new_map)
+                save_extra_entries_24(snd_extra, existing_map)
+                added_count += len(new_map)
+                ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
+                stamp_val = f"sharded-v1|{snd_layout}|{ehash}"
+                print(
+                    f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'"
+                )
+            elif force_harvest and (
+                gen_h.exists()
+                and gen_c.exists()
+                and stamp.exists()
+                and stamp.read_text(encoding="utf-8").strip() == stamp_val
+            ):
+                return False, added_count
+
+        extra_addrs = sorted(existing_map.keys())
         res = analyze_m6809(rom_img, extra_entries=extra_addrs)
         fn_name = f"{spec.id}_sound_m6809_run"
         transpile_m6809(res, out_dir=out_dir, prefix="m6809_sound_gen", func_name=fn_name)
@@ -887,7 +949,7 @@ def ensure_sound_generated_c(
             f"[GEN-SND] ({spec.id}) extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
             f"blocks={len(res.blocks)} | cov={pct:.2f}% | illegal={len(res.illegal_sites)}"
         )
-        return True
+        return True, added_count
 
     if spec.sound_cpu == "m6803":
         gen_h = out_dir / "m6803_sound_gen.h"
@@ -902,7 +964,7 @@ def ensure_sound_generated_c(
             or stamp.read_text(encoding="utf-8").strip() != stamp_val
         )
         if not need_gen:
-            return False
+            return False, 0
 
         extra_addrs = (
             [a for a, _ in load_addr_file(snd_extra) if spec.sound_rom_base <= a < 0xFFF0]
@@ -925,10 +987,10 @@ def ensure_sound_generated_c(
             f"[GEN-SND] ({spec.id}) M6803 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
             f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
         )
-        return True
+        return True, 0
 
     if spec.sound_cpu != "z80":
-        return False
+        return False, 0
     gen_h = out_dir / "z80_sound_gen.h"
     gen_c = out_dir / "z80_sound_gen.c"
     stamp = obj_dir / "sound_extra_used.sha1"
@@ -942,7 +1004,7 @@ def ensure_sound_generated_c(
         or stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
     if not need_gen:
-        return False
+        return False, 0
 
     extra_map = {a: c for a, c in load_addr_file(snd_extra) if 0 <= a < len(snd_rom)} if (snd_extra and snd_extra.exists()) else {}
     if snd_extra:
@@ -975,7 +1037,81 @@ def ensure_sound_generated_c(
         f"[GEN-SND] ({spec.id}) extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
         f"blocks={len(res.blocks)} | cov={pct:.2f}% | illegal={len(res.illegal_sites)}"
     )
-    return True
+    return True, 0
+
+
+def ensure_mcu_generated_c(
+    spec: GameSpec,
+    regions: Dict[str, bytes] | None,
+    out_dir: Path,
+    obj_dir: Path,
+) -> Tuple[bool, int]:
+    """Regenerate gen/<game>/m6803_mcu_gen.* if spec has a recompiled HD63701 MCU."""
+    if spec.mcu_cpu != "hd63701" or not regions or "mcu" not in regions:
+        return False, 0
+    mcu_rom = regions["mcu"]
+    rom_base = spec.mcu_rom_base
+    mcu_img = bytearray(0x10000)
+    mcu_img[rom_base : rom_base + len(mcu_rom)] = mcu_rom
+    code_start = rom_base
+    ext_seed: int | None = None
+    if "voice" in regions and len(regions["voice"]) >= 0x10000:
+        bank1 = regions["voice"][0x8000:0x10000]
+        if bank1[0x7FFE] == 0xA6:
+            mcu_img[0x4000:0xC000] = bank1
+            code_start = 0x4000
+            ext_seed = (bank1[0x7FFC] << 8) | bank1[0x7FFD]
+    mcu_extra = Path(spec.mcu_extra_entries) if spec.mcu_extra_entries else None
+    added_count = 0
+    if spec.mcu_missing_file and mcu_extra is not None:
+        mcu_missing = Path(spec.mcu_missing_file)
+        added_count, added_addrs = merge_missing_into_extra_range(
+            mcu_missing, mcu_extra, code_start, 0xFFF0, clear_missing=True
+        )
+        if added_count > 0:
+            print(
+                f"[MERGE-MCU] ({spec.id}) +{added_count} entry/entries from '{mcu_missing}' -> '{mcu_extra}': "
+                + ", ".join(f"0x{a:04X}" for a in added_addrs)
+            )
+
+    gen_h = out_dir / "m6803_mcu_gen.h"
+    gen_c = out_dir / "m6803_mcu_gen.c"
+    stamp = obj_dir / "mcu_extra_used.sha1"
+    ehash = sha1_file(mcu_extra) if (mcu_extra and mcu_extra.exists()) else ""
+    stamp_val = f"hd63701-v2|{ehash}"
+    need_gen = (
+        not gen_h.exists()
+        or not gen_c.exists()
+        or not stamp.exists()
+        or stamp.read_text(encoding="utf-8").strip() != stamp_val
+    )
+    if not need_gen:
+        return False, added_count
+
+    extra_set = {
+        a for a, _ in load_addr_file(mcu_extra) if code_start <= a < 0xFFF0
+    } if (mcu_extra and mcu_extra.exists()) else set()
+    if ext_seed is not None and code_start <= ext_seed < 0xFFF0:
+        extra_set.add(ext_seed)
+    extra_addrs = sorted(extra_set)
+    res = analyze_m6803(
+        bytes(mcu_img),
+        code_start=code_start,
+        code_end=0x10000,
+        extra_entries=extra_addrs,
+        hd63701=True,
+    )
+    fn_name = f"{spec.id}_mcu_hd63701_run"
+    transpile_m6803(res, out_dir=out_dir, prefix="m6803_mcu_gen", func_name=fn_name)
+    write_m6803_report(res, out_dir / "mcu_analysis_report.txt", title=f"{spec.title} (MCU HD63701V0)")
+    obj_dir.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(stamp_val + "\n", encoding="utf-8")
+    pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
+    print(
+        f"[GEN-MCU] ({spec.id}) HD63701 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+        f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
+    )
+    return True, added_count
 
 
 def ensure_adpcm_generated_c(
@@ -1058,7 +1194,13 @@ def build_exe(
         force_harvest=force_harvest,
     )
     added_count += sub_added
-    ensure_sound_generated_c(spec, regions, out_dir, obj_dir)
+    _, snd_added = ensure_sound_generated_c(
+        spec, regions, out_dir, obj_dir,
+        auto_harvest=auto_harvest, force_harvest=force_harvest,
+    )
+    added_count += snd_added
+    _, mcu_added = ensure_mcu_generated_c(spec, regions, out_dir, obj_dir)
+    added_count += mcu_added
     ensure_adpcm_generated_c(spec, regions, out_dir, obj_dir)
 
     include_dirs = [Path(d) for d in spec.include_dirs] + [out_dir]
@@ -1103,7 +1245,7 @@ def build_exe(
                     old.unlink()
         return [(p, ["-std=c11", "-O1", "-w"]) for p in gen_units]
 
-    if spec.cpu in ("m6809", "m6809_dual"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
         unit_defs: List[Tuple[Path, List[str]]] = _collect_m6809_shards("m6809_gen")
     elif spec.cpu == "m6502":
         unit_defs = [(out_dir / "m6502_gen.c", ["-std=c11", "-O1", "-w"])]
@@ -1133,6 +1275,8 @@ def build_exe(
     elif spec.sound_cpu == "m6803":
         unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
         unit_defs.append((out_dir / "m6803_sound_gen.c", ["-std=c11", "-O1", "-w"]))
+    if spec.mcu_cpu == "hd63701":
+        unit_defs.append((out_dir / "m6803_mcu_gen.c", ["-std=c11", "-O1", "-w"]))
     if spec.adpcm_cpu == "z80":
         unit_defs.append((out_dir / "z80_adpcm_gen.c", ["-std=c11", "-O1", "-w"]))
     for src_s, flags in COMMON_UNITS:
@@ -1262,7 +1406,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
 
-    main_rom = regions["maincpu"]
+    main_rom = regions["maincpu"] if "maincpu" in regions else regions["mainrom"]
     main_opcodes = regions.get("maincpu_opcodes")
     extra_path = Path(args.extra) if args.extra else Path(spec.extra_entries)
     missing_path = Path(args.missing) if args.missing else Path(spec.missing_file)
@@ -1306,7 +1450,14 @@ def main(argv: list[str] | None = None) -> int:
 
         rc = subprocess.run(cmd).returncode
         sub_missing_path = Path(spec.sub_missing_file) if spec.sub_missing_file else None
-        if rc == 2 and (missing_path.exists() or (sub_missing_path is not None and sub_missing_path.exists())):
+        snd_missing_path = Path(spec.sound_missing_file) if spec.sound_missing_file else None
+        mcu_missing_path = Path(spec.mcu_missing_file) if spec.mcu_missing_file else None
+        if rc == 2 and (
+            missing_path.exists()
+            or (sub_missing_path is not None and sub_missing_path.exists())
+            or (snd_missing_path is not None and snd_missing_path.exists())
+            or (mcu_missing_path is not None and mcu_missing_path.exists())
+        ):
             print(f"[AUTO] ({spec.id}) Uncompiled jump target logged; rebuilding...")
             _, _, added_count = build_exe(
                 spec, gcc, main_rom, extra_path, missing_path, out_dir, obj_dir, exe_path, gui=args.gui,

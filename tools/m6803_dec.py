@@ -157,6 +157,41 @@ for _lo, (_mn, _w) in _ALU_B_OPS.items():
 for _ill in (0x87, 0x8F, 0xC7, 0xCD, 0xCF):
     _OP_TABLE.pop(_ill, None)
 
+# Cycle counts from MAME m6801.cpp:158-176 (cycles_63701)
+CYCLES_63701 = [
+    # 0  1  2  3  4  5  6  7  8  9  A  B  C  D  E  F
+      4, 1, 4, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  # 0x00
+      1, 1, 4, 4, 4, 4, 1, 1, 2, 2, 4, 1, 4, 4, 4, 4,  # 0x10
+      3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,  # 0x20
+      1, 1, 3, 3, 1, 1, 4, 4, 4, 5, 1,10, 5, 7, 9,12,  # 0x30
+      1, 4, 4, 1, 1, 4, 1, 1, 1, 1, 1, 4, 1, 1, 4, 1,  # 0x40
+      1, 4, 4, 1, 1, 4, 1, 1, 1, 1, 1, 4, 1, 1, 4, 1,  # 0x50
+      6, 7, 7, 6, 6, 7, 6, 6, 6, 6, 6, 5, 6, 4, 3, 5,  # 0x60
+      6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 6, 4, 3, 5,  # 0x70
+      2, 2, 2, 3, 2, 2, 2, 4, 2, 2, 2, 2, 3, 5, 3, 4,  # 0x80
+      3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 5, 4, 4,  # 0x90
+      4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5,  # 0xA0
+      4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 6, 5, 5,  # 0xB0
+      2, 2, 2, 3, 2, 2, 2, 4, 2, 2, 2, 2, 3, 4, 3, 4,  # 0xC0
+      3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4,  # 0xD0
+      4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5,  # 0xE0
+      4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5,  # 0xF0
+]
+
+# Hitachi HD63701 / HD6301 extra instructions
+_HD63701_EXTRA_OPS = {
+    0x18: ("XGDX", "inh", "next"),
+    0x1A: ("SLP",  "inh", "next"),
+    0x61: ("AIM",  "imm_idx", "next"),
+    0x62: ("OIM",  "imm_idx", "next"),
+    0x65: ("EIM",  "imm_idx", "next"),
+    0x6B: ("TIM",  "imm_idx", "next"),
+    0x71: ("AIM",  "imm_dir", "next"),
+    0x72: ("OIM",  "imm_dir", "next"),
+    0x75: ("EIM",  "imm_dir", "next"),
+    0x7B: ("TIM",  "imm_dir", "next"),
+}
+
 _MODE_SIZE = {
     "inh": 1,
     "imm8": 2,
@@ -165,6 +200,8 @@ _MODE_SIZE = {
     "rel": 2,
     "imm16": 3,
     "ext": 3,
+    "imm_idx": 3,
+    "imm_dir": 3,
 }
 
 
@@ -182,17 +219,20 @@ class M6803Instr:
     mnemonic: str
 
 
-def decode_m6803(rom: bytes, pc: int) -> M6803Instr:
+def decode_m6803(rom: bytes, pc: int, hd63701: bool = False) -> M6803Instr:
     op = rom[pc]
-    info = _OP_TABLE.get(op)
+    info = _HD63701_EXTRA_OPS.get(op) if hd63701 else None
+    if info is None:
+        info = _OP_TABLE.get(op)
+    cyc_table = CYCLES_63701 if hd63701 else CYCLES_6803
     if info is None:
         return M6803Instr(
-            pc=pc, op=op, op_name="ILL", mode="inh", size=1, cycles=CYCLES_6803[op],
+            pc=pc, op=op, op_name="ILL", mode="inh", size=1, cycles=cyc_table[op],
             arg=0, flow="illegal", target=None, mnemonic=f"FCB 0x{op:02X}",
         )
     name, mode, flow = info
     size = _MODE_SIZE[mode]
-    cycles = CYCLES_6803[op]
+    cycles = cyc_table[op]
     arg = 0
     target: Optional[int] = None
 
@@ -217,6 +257,14 @@ def decode_m6803(rom: bytes, pc: int) -> M6803Instr:
             target = arg
     elif mode == "idx":
         mnem = f"{name} 0x{arg:02X},X"
+    elif mode == "imm_idx":
+        imm8 = (arg >> 8) & 0xFF
+        off8 = arg & 0xFF
+        mnem = f"{name} #0x{imm8:02X}, 0x{off8:02X},X"
+    elif mode == "imm_dir":
+        imm8 = (arg >> 8) & 0xFF
+        dir8 = arg & 0xFF
+        mnem = f"{name} #0x{imm8:02X}, <0x{dir8:02X}"
     else:  # ext
         mnem = f"{name} 0x{arg:04X}"
         if flow in ("jump", "call"):

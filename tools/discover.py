@@ -29,6 +29,7 @@ from tools.build import (
     build_m6809_rom_image_for,
     build_z80_rom_image,
     ensure_adpcm_generated_c,
+    ensure_mcu_generated_c,
     ensure_sound_generated_c,
     ensure_sub_generated_c,
     prepare_roms,
@@ -140,7 +141,7 @@ def build_test_boot(
                     old.unlink()
         return [(p, ["-std=c11", "-O1", "-w"]) for p in gen_units]
 
-    if spec.cpu in ("m6809", "m6809_dual"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
         units: List[Tuple[Path, List[str]]] = _collect_tb_m6809_shards("m6809_gen")
         added_cpurt = False
         if spec.sub_cpu == "m6809":
@@ -158,6 +159,11 @@ def build_test_boot(
                 (Path("common/m68705.c"),     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
                 (Path("common/taito68705.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
             ])
+        elif spec.cpu == "m6809_namcos1":
+            units.extend([
+                (Path("common/m6809rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+                (Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            ])
         else:
             units.extend([
                 (Path("common/m6809rt.c"),        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
@@ -174,6 +180,8 @@ def build_test_boot(
             units.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
         elif spec.sound_cpu == "m6809":
             units.extend(_collect_tb_m6809_shards("m6809_sound_gen"))
+        if spec.mcu_cpu == "hd63701":
+            units.append((out_dir / "m6803_mcu_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.cpu == "m6502":
         units = [
             (out_dir / "m6502_gen.c",       ["-std=c11", "-O1", "-w"]),
@@ -262,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
 
-    main_rom = regions["maincpu"]
+    main_rom = regions["maincpu"] if "maincpu" in regions else regions["mainrom"]
     main_opcodes = regions.get("maincpu_opcodes")
     extra_path = Path(spec.extra_entries)
     missing_path = Path(spec.missing_file)
@@ -274,11 +282,12 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.monotonic()
     ensure_sub_generated_c(spec, regions, out_dir, obj_dir)
     ensure_sound_generated_c(spec, regions, out_dir, obj_dir)
+    ensure_mcu_generated_c(spec, regions, out_dir, obj_dir)
     ensure_adpcm_generated_c(spec, regions, out_dir, obj_dir)
-    rom_img_6809 = build_m6809_rom_image(spec, main_rom) if spec.cpu in ("m6809", "m6809_dual") else None
+    rom_img_6809 = build_m6809_rom_image(spec, main_rom) if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1") else None
     rom_img_z80 = build_z80_rom_image(spec, main_rom) if (spec.cpu == "z80" and spec.bank_layout) else None
     for it in range(1, args.max_iters + 1):
-        if spec.cpu in ("m6809", "m6809_dual"):
+        if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
             assert rom_img_6809 is not None
             added, addrs = merge_missing_into_extra_24(missing_path, extra_path, rom_img_6809, clear_missing=True)
             if added > 0:
@@ -315,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
                     spec, regions, out_dir, obj_dir,
                     auto_harvest=not args.no_harvest, force_harvest=False,
                 )
+            ensure_sound_generated_c(spec, regions, out_dir, obj_dir)
+            ensure_mcu_generated_c(spec, regions, out_dir, obj_dir)
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 

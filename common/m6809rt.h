@@ -43,9 +43,10 @@ typedef union {
 
 typedef struct M6809CPU M6809CPU;
 
-typedef uint8_t (*M6809ReadCb)(M6809CPU *c, uint16_t addr);
-typedef void    (*M6809WriteCb)(M6809CPU *c, uint16_t addr, uint8_t val);
-typedef int     (*M6809RamExecCb)(M6809CPU *c, uint32_t key);
+typedef uint8_t  (*M6809ReadCb)(M6809CPU *c, uint16_t addr);
+typedef void     (*M6809WriteCb)(M6809CPU *c, uint16_t addr, uint8_t val);
+typedef int      (*M6809RamExecCb)(M6809CPU *c, uint32_t key);
+typedef uint32_t (*M6809KeyCb)(const M6809CPU *c, uint16_t pc);
 
 struct M6809CPU {
     /* Architectural registers */
@@ -81,6 +82,7 @@ struct M6809CPU {
     M6809ReadCb    hw_read;
     M6809WriteCb   hw_write;
     M6809RamExecCb ram_exec;
+    M6809KeyCb     dispatch_key_cb;
     void          *hw_ctx;
 
     /* Runtime stop & missing jump-target tracking */
@@ -94,9 +96,11 @@ struct M6809CPU {
 
 /* Bank-aware 24-bit dispatch key */
 #define M6809_DISPATCH_KEY(c) \
-    (((c)->pc >= (c)->bank_start && (c)->pc < (c)->bank_end) \
-        ? (((uint32_t)(c)->rom_bank << 16) | (uint32_t)(c)->pc) \
-        : (uint32_t)(c)->pc)
+    ((c)->dispatch_key_cb \
+        ? (c)->dispatch_key_cb((c), (c)->pc) \
+        : (((c)->pc >= (c)->bank_start && (c)->pc < (c)->bank_end) \
+            ? (((uint32_t)(c)->rom_bank << 16) | (uint32_t)(c)->pc) \
+            : (uint32_t)(c)->pc))
 
 /* Lifecycle, mapping, interrupts & diagnostics */
 void m6809_reset(M6809CPU *c);

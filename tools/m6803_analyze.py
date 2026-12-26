@@ -29,6 +29,7 @@ def analyze_m6803(
     code_start: int = 0xE000,
     code_end: int = 0x10000,
     extra_entries: Iterable[int] = (),
+    hd63701: bool = False,
 ) -> M6803AnalysisResult:
     if len(rom64k) != 0x10000:
         raise ValueError(f"Expected 64 KB flat ROM image for M6803, got {len(rom64k)} bytes")
@@ -38,7 +39,8 @@ def analyze_m6803(
         return code_start <= addr < vec_end
 
     seed_set: Set[int] = set()
-    for vaddr in (0xFFF8, 0xFFFA, 0xFFFC, 0xFFFE):
+    vec_addrs = (0xFFF0, 0xFFF2, 0xFFF4, 0xFFF6, 0xFFF8, 0xFFFA, 0xFFFC, 0xFFFE) if hd63701 else (0xFFF8, 0xFFFA, 0xFFFC, 0xFFFE)
+    for vaddr in vec_addrs:
         vec = (rom64k[vaddr] << 8) | rom64k[vaddr + 1]
         if _in_code(vec):
             seed_set.add(vec)
@@ -65,7 +67,7 @@ def analyze_m6803(
 
         cur = pc
         while cur not in visited and _in_code(cur):
-            ins = decode_m6803(rom64k, cur)
+            ins = decode_m6803(rom64k, cur, hd63701=hd63701)
             visited.add(cur)
             instrs[cur] = ins
 
@@ -76,8 +78,8 @@ def analyze_m6803(
             nxt = (cur + ins.size) & 0xFFFF
 
             if ins.flow == "next":
-                # Split after CLI / WAI so interrupts are checked cleanly at block boundary.
-                if ins.op in (0x0E, 0x3E):
+                # Split after CLI / WAI / SLP so interrupts are checked cleanly at block boundary.
+                if ins.op in (0x0E, 0x3E) or (hd63701 and ins.op == 0x1A):
                     leaders.add(nxt)
                     q.append(nxt)
                     break
@@ -134,7 +136,7 @@ def analyze_m6803(
         while cur in instrs:
             ins = instrs[cur]
             blk.append(ins)
-            if ins.flow != "next" or ins.op in (0x0E, 0x3E):
+            if ins.flow != "next" or ins.op in (0x0E, 0x3E) or (hd63701 and ins.op == 0x1A):
                 break
             nxt = (cur + ins.size) & 0xFFFF
             if nxt in leader_set or nxt not in instrs:

@@ -81,6 +81,27 @@ RESERVED_GAME_VKS = frozenset({
 })
 RESERVED_QUIT_VKS = RESERVED_GAME_VKS - {VK_ESCAPE}
 
+RESERVED_HOTKEY_INFO: Tuple[Tuple[int, str, str], ...] = (
+    (ord("P"), "P", "Pause / Resume"),
+    (ord("M"), "M", "Mute / Unmute Audio"),
+    (0x71, "F2", "Hard Reset"),
+    (0x74, "F5", "Quicksave"),
+    (0x75, "F6", "Cycle CRT Filter"),
+    (0x78, "F9", "Quickload"),
+    (0x7A, "F11", "Toggle Fullscreen"),
+    (0x7B, "F12", "Screenshot (PPM)"),
+    (VK_ESCAPE, "Esc", "Quit (only assignable to Quit to Launcher)"),
+)
+
+_RESERVED_REASON_MAP: Dict[int, str] = {vk: meaning for vk, _, meaning in RESERVED_HOTKEY_INFO}
+
+
+def reserved_hotkey_reason(vk: int, allow_escape: bool = False) -> str | None:
+    """Return the meaning string if `vk` is a reserved game hotkey, else None."""
+    if allow_escape and vk == VK_ESCAPE:
+        return None
+    return _RESERVED_REASON_MAP.get(vk)
+
 COINAGE_NAMES: Tuple[str, ...] = (
     "1C_1C", "2C_1C", "3C_1C", "4C_1C",
     "5C_1C", "1C_2C", "1C_3C", "1C_4C",

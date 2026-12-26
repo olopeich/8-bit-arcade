@@ -21,6 +21,50 @@ static void m6803_write_port1(M6803CPU *c) {
     c->p1_out(c->user, data);
 }
 
+void m6803_timer_sync(M6803CPU *c) {
+    if (!c->timer_enabled) {
+        return;
+    }
+    if (c->cycles <= c->timer_last_cyc) {
+        c->timer_last_cyc = c->cycles;
+        return;
+    }
+    uint64_t delta = c->cycles - c->timer_last_cyc;
+    uint32_t old_cnt = c->timer_cnt;
+    /* Check TOF (wrap past 0xFFFF -> 0x0000) */
+    if ((uint64_t)old_cnt + delta >= 0x10000u) {
+        c->tcsr |= M6803_TCSR_TOF;
+        c->pending_tcsr |= M6803_TCSR_TOF;
+    }
+    /* Check OCF (match timer_ocr) */
+    uint32_t dist = (uint32_t)((uint16_t)(c->timer_ocr - (uint16_t)old_cnt));
+    if ((dist > 0u && (uint64_t)dist <= delta) || (dist == 0u && delta >= 0x10000u)) {
+        c->tcsr |= M6803_TCSR_OCF;
+        c->pending_tcsr |= M6803_TCSR_OCF;
+    }
+    c->timer_cnt = (uint16_t)(old_cnt + (uint32_t)(delta & 0xFFFFu));
+    c->timer_last_cyc = c->cycles;
+}
+
+uint64_t m6803_next_timer_cycle(const M6803CPU *c) {
+    if (!c->timer_enabled) {
+        return UINT64_MAX;
+    }
+    uint64_t best = UINT64_MAX;
+    if ((c->tcsr & M6803_TCSR_EOCI) && !(c->tcsr & M6803_TCSR_OCF)) {
+        uint32_t dist = (uint32_t)((uint16_t)(c->timer_ocr - c->timer_cnt));
+        if (dist == 0u) dist = 0x10000u;
+        uint64_t ev = c->timer_last_cyc + dist;
+        if (ev < best) best = ev;
+    }
+    if ((c->tcsr & M6803_TCSR_ETOI) && !(c->tcsr & M6803_TCSR_TOF)) {
+        uint32_t dist = 0x10000u - (uint32_t)c->timer_cnt;
+        uint64_t ev = c->timer_last_cyc + dist;
+        if (ev < best) best = ev;
+    }
+    return best;
+}
+
 uint8_t m6803_r8(M6803CPU *c, uint16_t addr) {
     if (c->ext_io_mode) {
         if (c->ext_read) {
@@ -47,6 +91,32 @@ uint8_t m6803_r8(M6803CPU *c, uint16_t addr) {
             case 0x0004u:
             case 0x0005u:
                 return 0xFFu;
+            case 0x0008u:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    c->pending_tcsr = 0u;
+                    return c->tcsr;
+                }
+                return 0x00u;
+            case 0x0009u:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    if (!(c->pending_tcsr & M6803_TCSR_TOF)) {
+                        c->tcsr &= (uint8_t)~M6803_TCSR_TOF;
+                    }
+                    return (uint8_t)(c->timer_cnt >> 8);
+                }
+                return 0x00u;
+            case 0x000Au:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    return (uint8_t)(c->timer_cnt & 0xFFu);
+                }
+                return 0x00u;
+            case 0x000Bu:
+                return c->timer_enabled ? (uint8_t)(c->timer_ocr >> 8) : 0x00u;
+            case 0x000Cu:
+                return c->timer_enabled ? (uint8_t)(c->timer_ocr & 0xFFu) : 0x00u;
             default:
                 return 0x00u;
         }
@@ -92,6 +162,44 @@ void m6803_w8(M6803CPU *c, uint16_t addr, uint8_t val) {
                 c->p2_data = val;
                 c->p2_written = 1u;
                 m6803_write_port2(c);
+                return;
+            case 0x0008u:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    c->tcsr = (uint8_t)((val & 0x1Fu) | (c->tcsr & 0xE0u));
+                    c->pending_tcsr &= c->tcsr;
+                }
+                return;
+            case 0x0009u:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    c->latch09 = val;
+                    c->timer_cnt = 0xFFF8u;
+                }
+                return;
+            case 0x000Au:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    c->timer_cnt = (uint16_t)(((uint16_t)c->latch09 << 8) | val);
+                }
+                return;
+            case 0x000Bu:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    if (!(c->pending_tcsr & M6803_TCSR_OCF)) {
+                        c->tcsr &= (uint8_t)~M6803_TCSR_OCF;
+                    }
+                    c->timer_ocr = (uint16_t)(((uint16_t)val << 8) | (c->timer_ocr & 0x00FFu));
+                }
+                return;
+            case 0x000Cu:
+                if (c->timer_enabled) {
+                    m6803_timer_sync(c);
+                    if (!(c->pending_tcsr & M6803_TCSR_OCF)) {
+                        c->tcsr &= (uint8_t)~M6803_TCSR_OCF;
+                    }
+                    c->timer_ocr = (uint16_t)((c->timer_ocr & 0xFF00u) | val);
+                }
                 return;
             default:
                 return;
@@ -145,11 +253,18 @@ void m6803_reset(M6803CPU *c) {
     c->s = 0u;
     c->cc = 0xD0u; /* 11010000: bits 7..6=1, I=1 */
     c->wai = 0u;
+    c->slp = 0u;
     c->nmi_line = 0u;
     c->nmi_pending = 0u;
     c->irq_line = 0u;
     c->cli_delay = 0u;
     c->stop = 0u;
+    c->tcsr = 0u;
+    c->pending_tcsr = 0u;
+    c->latch09 = 0u;
+    c->timer_cnt = 0u;
+    c->timer_ocr = 0xFFFFu;
+    c->timer_last_cyc = 0u;
     c->missing_hit = 0u;
     c->missing_pc = 0u;
     c->missing_from = 0u;
@@ -178,6 +293,9 @@ void m6803_set_irq(M6803CPU *c, int state) {
 }
 
 void m6803_enter_irq(M6803CPU *c, uint16_t vector) {
+    if (c->slp) {
+        c->slp = 0u;
+    }
     if (c->wai) {
         c->wai = 0u;
         c->cycles += 4u;
@@ -194,18 +312,33 @@ void m6803_enter_irq(M6803CPU *c, uint16_t vector) {
 }
 
 int m6803_check_irq(M6803CPU *c) {
+    if (c->timer_enabled) {
+        m6803_timer_sync(c);
+    }
     if (c->nmi_pending) {
         c->nmi_pending = 0u;
         c->cli_delay = 0u;
         m6803_enter_irq(c, 0xFFFCu);
         return 1;
     }
-    if (c->irq_line && !(c->cc & M6803_CC_I)) {
+    if (!(c->cc & M6803_CC_I)) {
         if (c->cli_delay) {
             return 0;
         }
-        m6803_enter_irq(c, 0xFFF8u);
-        return 1;
+        if (c->irq_line) {
+            m6803_enter_irq(c, 0xFFF8u);
+            return 1;
+        }
+        if (c->timer_enabled) {
+            if ((c->tcsr & (M6803_TCSR_EOCI | M6803_TCSR_OCF)) == (M6803_TCSR_EOCI | M6803_TCSR_OCF)) {
+                m6803_enter_irq(c, 0xFFF4u);
+                return 1;
+            }
+            if ((c->tcsr & (M6803_TCSR_ETOI | M6803_TCSR_TOF)) == (M6803_TCSR_ETOI | M6803_TCSR_TOF)) {
+                m6803_enter_irq(c, 0xFFF2u);
+                return 1;
+            }
+        }
     }
     return 0;
 }

@@ -24,11 +24,21 @@ struct M6803CPU {
     uint16_t pc;
 
     uint8_t  wai;
+    uint8_t  slp;
     uint8_t  nmi_line;
     uint8_t  nmi_pending;
     uint8_t  irq_line;
     uint8_t  cli_delay;
     uint8_t  stop;
+
+    /* HD63701 / M6801 internal 16-bit free-running timer (enabled when timer_enabled != 0) */
+    uint8_t  timer_enabled;
+    uint8_t  tcsr;
+    uint8_t  pending_tcsr;
+    uint8_t  latch09;
+    uint16_t timer_cnt;
+    uint16_t timer_ocr;
+    uint64_t timer_last_cyc;
 
     uint8_t  missing_hit;
     uint16_t missing_pc;
@@ -64,6 +74,16 @@ struct M6803CPU {
 #define M6803_CC_N 0x08u
 #define M6803_CC_I 0x10u
 #define M6803_CC_H 0x20u
+
+#define M6803_TCSR_ETOI 0x04u
+#define M6803_TCSR_EOCI 0x08u
+#define M6803_TCSR_EICI 0x10u
+#define M6803_TCSR_TOF  0x20u
+#define M6803_TCSR_OCF  0x40u
+#define M6803_TCSR_ICF  0x80u
+
+void     m6803_timer_sync(M6803CPU *c);
+uint64_t m6803_next_timer_cycle(const M6803CPU *c);
 
 void     m6803_reset(M6803CPU *c);
 uint8_t  m6803_r8(M6803CPU *c, uint16_t addr);

@@ -1,10 +1,10 @@
 # 8-bit Arcade Recomp / Decomp
 
-A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803**, and **MOS 6502 / Ricoh RP2A03**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
+A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803 / Hitachi HD63701**, and **MOS 6502 / Ricoh RP2A03**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **25** games:
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **26** games (with **34** more pending):
 
-### Supported Games
+### Supported Games (26)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
@@ -29,59 +29,69 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Phoenix** | `phoenix.zip` | Amstar 1980, Intel 8085A/8080 @ 2.75 MHz, dual-tilemap video, Matsushita MN6221AA melody IC + discrete noise/tone oscillators, `208×256` `ROT90`, **61.04 Hz**, 14 files |
 | **Psychic 5** | `psychic5.zip` | Japan, Jaleco / NMK 1987, Z80 main + Z80 sound, dual YM2203 OPN, 768-color Jaleco blend, `16×16`/`32×32` sprites, `224×256` `ROT270`, **54.00 Hz**, 10 files |
 | **Rally-X** | `rallyx.zip` | Namco 1980, Z80 @ 3.072 MHz, Namco 3-voice WSG + discrete `BANG` explosion circuit, `288×224` `ROT0`, **60.61 Hz**, 10 files |
+| **Splatterhouse** | `splatter.zip` | World SH3, Namco System 1 1988, triple MC6809E @ 1.54 MHz + HD63701V0 MCU, CUS117 MMU, CUS116/CUS123/CUS39 video, YM2151 OPM + Namco CUS30 stereo PSG + dual 8-bit DAC (3.3 kHz LPF), `288×224` `ROT180`, **60.61 Hz**, 30 files |
 | **Trojan** | `trojan.zip` | US set 1, Capcom 1986, banked Z80 main + Z80 sound + Z80 ADPCM, dual YM2203 OPN + OKI MSM5205 ADPCM, `256×240` `ROT0`, **55.41 Hz**, 27 files |
 | **Vs. Super Mario Bros.** | `suprmrio.zip` | Nintendo VS. UniSystem 1986, Ricoh RP2A03/MOS 6502 @ 1.79 MHz, RP2C04-0004 PPU with Sprite 0 Hit & 4-screen VRAM, 5-channel RP2A03 APU, `256×240` `ROT0`, **60.10 Hz**, 6 files |
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games
+### Pending Games (34)
 
-| Game | ROM Set | Hardware |
-| --- | --- | --- |
-| **Amidar** | `amidar.zip` | Konami 1982, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** |
-| **Bomb Jack** | `bombjack.zip` | Tehkan 1984, Z80 @ 4.00 MHz + Z80 @ 3.00 MHz sound, triple AY-3-8910A PSG, `256×224` `ROT90`, **59.19 Hz** |
-| **Bubble Bobble** | `bublbobl.zip` | Taito 1986, triple Z80 (6.00/6.00/3.00 MHz) + MC6801U4 MCU, YM2203 OPN + YM3526 OPL, `256×224` `ROT0`, **59.19 Hz** |
-| **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** |
-| **Choplifter (bootleg)** | `chplftb.zip` | Sega System 2 (bootleg) 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** |
-| **Crazy Climber** | `cclimber.zip` | Nichibutsu 1980, Z80 @ 3.07 MHz, AY-3-8910A PSG + 4-bit R-2R DAC, `256×224` `ROT0`, **60.00 Hz** |
-| **Crazy Climber 2** | `cclimbr2.zip` | Nichibutsu 1988, MC68000 @ 8.00 MHz + Z80 @ 4.00 MHz sound, YM3526 OPL + dual 8-bit DAC, `288×224` `ROT0`, **59.08 Hz** |
-| **Crime Fighters** | `crimfght.zip` | Konami 1989, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K007232 PCM, `320×224` `ROT0`, **59.19 Hz** |
-| **Elevator Action (bootleg)** | `elevatob.zip` | Taito 1983, dual Z80 (4.00/3.00 MHz), quad AY-3-8910A PSG + 8-bit DAC + discrete, `256×224` `ROT0`, **59.19 Hz** |
-| **Frogger** | `frogger.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** |
-| **Galaga** | `galaga.zip` | Namco 1981, triple Z80 @ 3.07 MHz + MB8843/MB8844 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** |
-| **Galaxian** | `galaxian.zip` | Namco 1979, Z80 @ 3.07 MHz, discrete custom sound, `768×224` `ROT90`, **60.61 Hz** |
-| **Gauntlet** | `gauntlet.zip` | Atari Games 1985, MC68010 @ 7.16 MHz + MOS 6502 @ 1.79 MHz sound, YM2151 OPM + POKEY + TMS5220C speech, `336×240` `ROT0`, **59.92 Hz** |
-| **Gauntlet II** | `gaunt2.zip` | Atari Games 1986, MC68010 @ 7.16 MHz + MOS 6502 @ 1.79 MHz sound, YM2151 OPM + POKEY + TMS5220C speech, `336×240` `ROT0`, **59.92 Hz** |
-| **Gun.Smoke** | `gunsmoke.zip` | Capcom 1985, dual Z80 @ 3.00 MHz, dual YM2203 OPN, `256×224` `ROT270`, **59.64 Hz** |
-| **Hammerin' Harry** | `hharry.zip` | Irem M81 1990, NEC V30 @ 8.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + 8-bit DAC, `384×256` `ROT0`, **55.02 Hz** |
-| **Hunchback** | `hunchbks.zip` | Century Electronics 1983 (*Scramble* hardware), Signetics 2650 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `256×224` `ROT90`, **60.61 Hz** |
-| **Hyper Dyne Side Arms** | `sidearms.zip` | Capcom 1986, Z80 @ 8.00 MHz + Z80 @ 4.00 MHz sound, dual YM2203 OPN, `384×224` `ROT0`, **61.04 Hz** |
-| **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** |
-| **Lode Runner** | `ldrun.zip` | Irem M62 1984, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** |
-| **Moon Cresta** | `mooncrst.zip` | Nichibutsu 1980, Z80 @ 3.07 MHz, discrete sound, `768×224` `ROT90`, **60.61 Hz** |
-| **Pac-Man** | `pacman.zip` | Namco / Midway 1980, Z80 @ 3.07 MHz, Namco 3-voice WSG, `288×224` `ROT90`, **60.61 Hz** |
-| **Pang** | `pang.zip` | Mitchell 1989, Z80 @ 8.00 MHz (Kabuki encrypted), YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz** |
-| **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** |
-| **Popeye** | `popeye.zip` | Nintendo 1982, Z80 @ 4.00 MHz, AY-3-8910A PSG, `512×448` `ROT0`, **59.94 Hz** |
-| **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** |
-| **R-Type** | `rtype.zip` | Irem M72 1987, NEC V30 @ 8.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM, `384×256` `ROT0`, **55.02 Hz** |
-| **R-Type II** | `rtype2.zip` | Irem M72 1989, NEC V30 @ 8.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + 8-bit DAC, `384×256` `ROT0`, **55.02 Hz** |
-| **Rampage** | `rampage.zip` | Bally Midway 1986, Z80 @ 5.00 MHz + MC68000 @ 8.00 MHz sound board, AD7533 DAC, `512×480` `ROT0`, **30.00 Hz** |
-| **Renegade** | `renegade.zip` | Technos Japan 1986, MC6809 @ 6.00 MHz + MOS 6502 @ 1.50 MHz + MC68705P5 MCU, YM3526 OPL + OKI MSM5205 ADPCM, `256×238` `ROT0`, **57.44 Hz** |
-| **Rolling Thunder** | `rthunder.zip` | Namco System 86 1986, dual MC6809E @ 1.54 MHz + HD63701V0 MCU, YM2151 OPM + Namco CUS30 + 63701X DAC, `288×224` `ROT0`, **60.61 Hz** |
-| **Rygar** | `rygar.zip` | Tecmo 1986, Z80 @ 6.00 MHz + Z80 @ 4.00 MHz sound, YM3526 OPL + OKI MSM5205 ADPCM, `256×224` `ROT0`, **59.19 Hz** |
-| **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** |
-| **Shao-lin's Road** | `shaolins.zip` | Konami 1985, MC6809E @ 1.54 MHz, dual SN76489A PSG, `256×224` `ROT90`, **60.61 Hz** |
-| **Shoot Out** | `shootout.zip` | Data East 1985, DECO 222 (encrypted 6502) @ 2.00 MHz + MOS 6502 @ 1.50 MHz sound, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz** |
-| **Space Invaders** | `invaders.zip` | Taito / Midway 1978, Intel 8080 @ 2.00 MHz, TI SN76477 CSG + discrete sound, `260×224` `ROT270`, **59.54 Hz** |
-| **Space Panic** | `panic.zip` | Universal 1980, Z80 @ 1.80 MHz, 1-bit DAC + discrete/samples, `256×192` `ROT270`, **58.64 Hz** |
-| **Spelunker** | `spelunkr.zip` | Irem M62 1985, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** |
-| **Splatterhouse** | `splatter.zip` | Namco System 1 1988, triple MC6809E @ 1.54 MHz + HD63701V0 MCU, YM2151 OPM + Namco CUS30 + dual 8-bit DAC, `288×224` `ROT180`, **60.61 Hz** |
-| **Spy Hunter** | `spyhunt.zip` | Bally Midway 1983, dual Z80 (5.00/2.00 MHz) + MC68000 @ 8.00 MHz speech board, dual AY-3-8910A PSG + AD7533 DAC, `480×480` `ROT90`, **30.00 Hz** |
-| **Terra Cresta** | `terracra.zip` | Nichibutsu 1985, MC68000 @ 8.00 MHz + Z80 @ 4.00 MHz sound, YM3526 OPL + dual 8-bit DAC, `256×224` `ROT270`, **60.00 Hz** |
-| **Vendetta / Crime Fighters 2 (Japan)** | `vendettj.zip` | Konami 1991, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K053260 KDSC, `304×224` `ROT0`, **59.19 Hz** |
-| **Vigilante** | `vigilant.zip` | Irem M75 1988, dual Z80 @ 3.58 MHz, YM2151 OPM + 8-bit DAC, `256×256` `ROT0`, **56.34 Hz** |
-| **Xevious** | `xevious.zip` | Namco 1982, triple Z80 @ 3.07 MHz + MB8842/43/44 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** |
+Grouped by hardware reuse against the current drivers and runtime (**9** direct reuse/trivial, **9** easy, **13** moderate, **3** hard / new 8-bit CPU architecture):
+
+#### Tier 1 — Direct Board Reuse / Trivial (9)
+
+| Game | ROM Set | Hardware | Reuse / Missing |
+| --- | --- | --- | --- |
+| **Lode Runner** | `ldrun.zip` | Irem M62 1984, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
+| **Spelunker** | `spelunkr.zip` | Irem M62 1985, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
+| **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** | Reuses `wboy` (Sega System 1); unencrypted ROMs & board map |
+| **Choplifter (bootleg)** | `chplftb.zip` | Sega System 2 (bootleg) 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** | Reuses `wboy` (Sega System 1/2 base); tilemap/banking tweaks |
+| **Crazy Climber** | `cclimber.zip` | Nichibutsu 1980, Z80 @ 3.07 MHz, AY-3-8910A PSG + 4-bit R-2R DAC, `256×224` `ROT0`, **60.00 Hz** | Reuses `ckong` / `ckongpt2`; add 4-bit R-2R DAC & twin-stick input |
+| **Pac-Man** | `pacman.zip` | Namco / Midway 1980, Z80 @ 3.07 MHz, Namco 3-voice WSG, `288×224` `ROT90`, **60.61 Hz** | Reuses `pengo` (unencrypted Z80) + `rallyx` 3-voice WSG |
+| **Shao-lin's Road** | `shaolins.zip` | Konami 1985, MC6809E @ 1.54 MHz, dual SN76489A PSG, `256×224` `ROT90`, **60.61 Hz** | Reuses `mikie` (MC6809E + dual SN76489A, single CPU); video driver |
+| **Gun.Smoke** | `gunsmoke.zip` | Capcom 1985, dual Z80 @ 3.00 MHz, dual YM2203 OPN, `256×224` `ROT270`, **59.64 Hz** | Reuses `commando` (dual Z80 + dual YM2203 OPN); video driver |
+| **Hyper Dyne Side Arms** | `sidearms.zip` | Capcom 1986, Z80 @ 8.00 MHz + Z80 @ 4.00 MHz sound, dual YM2203 OPN, `384×224` `ROT0`, **61.04 Hz** | Reuses `commando` / `blktiger` (dual Z80 + dual YM2203 OPN); video driver |
+
+#### Tier 2 — Easy (9)
+
+| Game | ROM Set | Hardware | Reuse / Missing |
+| --- | --- | --- | --- |
+| **Bomb Jack** | `bombjack.zip` | Tehkan 1984, Z80 @ 4.00 MHz + Z80 @ 3.00 MHz sound, triple AY-3-8910A PSG, `256×224` `ROT90`, **59.19 Hz** | Existing CPUs & AY-3-8910A; new video/driver |
+| **Popeye** | `popeye.zip` | Nintendo 1982, Z80 @ 4.00 MHz, AY-3-8910A PSG, `512×448` `ROT0`, **59.94 Hz** | Existing Z80 & AY-3-8910A; new `512×448` video/driver |
+| **Vigilante** | `vigilant.zip` | Irem M75 1988, dual Z80 @ 3.58 MHz, YM2151 OPM + 8-bit DAC, `256×256` `ROT0`, **56.34 Hz** | Existing dual Z80, YM2151 (`contra`/`splatter`) & DAC; new video/driver |
+| **Elevator Action (bootleg)** | `elevatob.zip` | Taito 1983, dual Z80 (4.00/3.00 MHz), quad AY-3-8910A PSG + 8-bit DAC + discrete, `256×224` `ROT0`, **59.19 Hz** | Existing dual Z80, AY-3-8910A & DAC; minor discrete FX + video/driver |
+| **Rolling Thunder** | `rthunder.zip` | Namco System 86 1986, dual MC6809E @ 1.54 MHz + HD63701V0 MCU, YM2151 OPM + Namco CUS30 + 63701X DAC, `288×224` `ROT0`, **60.61 Hz** | Reuses `splatter` core (MC6809E, HD63701, YM2151, CUS30, DAC); simpler video |
+| **Amidar** | `amidar.zip` | Konami 1982, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
+| **Frogger** | `frogger.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
+| **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family base); new video/driver |
+| **Shoot Out** | `shootout.zip` | Data East 1985, DECO 222 (encrypted 6502) @ 2.00 MHz + MOS 6502 @ 1.50 MHz sound, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz** | Existing 6502 (`suprmrio`) & YM2203; add DECO 222 decrypt + video/driver |
+
+#### Tier 3 — Moderate (13)
+
+| Game | ROM Set | Hardware | Reuse / Missing |
+| --- | --- | --- | --- |
+| **Rygar** | `rygar.zip` | Tecmo 1986, Z80 @ 6.00 MHz + Z80 @ 4.00 MHz sound, YM3526 OPL + OKI MSM5205 ADPCM, `256×224` `ROT0`, **59.19 Hz** | Existing dual Z80 & MSM5205; missing **YM3526 OPL** core + video |
+| **Renegade** | `renegade.zip` | Technos Japan 1986, MC6809 @ 6.00 MHz + MOS 6502 @ 1.50 MHz + MC68705P5 MCU, YM3526 OPL + OKI MSM5205 ADPCM, `256×238` `ROT0`, **57.44 Hz** | Existing MC6809, 6502, MC68705P5 & MSM5205; missing **YM3526 OPL** core + mixed-CPU host |
+| **Bubble Bobble** | `bublbobl.zip` | Taito 1986, triple Z80 (6.00/6.00/3.00 MHz) + MC6801U4 MCU, YM2203 OPN + YM3526 OPL, `256×224` `ROT0`, **59.19 Hz** | Existing triple Z80, M6801/M6803 & YM2203; missing **YM3526 OPL** core + video |
+| **Pang** | `pang.zip` | Mitchell 1989, Z80 @ 8.00 MHz (Kabuki encrypted), YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz** | Existing Z80 & MSM6295; missing **Kabuki decryption** + **YM2413 OPLL** core + video |
+| **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 (`suprmrio`); missing **POKEY** core + trackball/video |
+| **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** | Existing MC6809 & SN76489A; missing **Konami-1 decrypt** + **VLM5030** speech + video |
+| **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** | Existing Z80 & RP2A03 (`suprmrio`); missing **VLM5030** speech + dual-screen host/video |
+| **Galaxian** | `galaxian.zip` | Namco 1979, Z80 @ 3.07 MHz, discrete custom sound, `768×224` `ROT90`, **60.61 Hz** | Existing Z80; missing **custom discrete sound** + starfield/video |
+| **Moon Cresta** | `mooncrst.zip` | Nichibutsu 1980, Z80 @ 3.07 MHz, discrete sound, `768×224` `ROT90`, **60.61 Hz** | Existing Z80 (*Galaxian* base); missing **discrete sound** + video |
+| **Space Panic** | `panic.zip` | Universal 1980, Z80 @ 1.80 MHz, 1-bit DAC + discrete/samples, `256×192` `ROT270`, **58.64 Hz** | Existing Z80; missing **1-bit DAC / discrete sound** + video |
+| **Space Invaders** | `invaders.zip` | Taito / Midway 1978, Intel 8080 @ 2.00 MHz, TI SN76477 CSG + discrete sound, `260×224` `ROT270`, **59.54 Hz** | Existing 8080 (`phoenix`); missing **SN76477 / discrete sound** + shifter/video |
+| **Galaga** | `galaga.zip` | Namco 1981, triple Z80 @ 3.07 MHz + MB8843/MB8844 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** | Existing triple Z80 & WSG (`rallyx`); missing **MB8843/44 MCUs (or HLE)** + discrete sound |
+| **Xevious** | `xevious.zip` | Namco 1982, triple Z80 @ 3.07 MHz + MB8842/43/44 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** | Existing triple Z80 & WSG (`rallyx`); missing **MB8842/43/44 MCUs (or HLE)** + discrete sound |
+
+#### Tier 4 — Hard / New 8-bit CPU Architecture (3)
+
+| Game | ROM Set | Hardware | Reuse / Missing |
+| --- | --- | --- | --- |
+| **Hunchback** | `hunchbks.zip` | Century Electronics 1983 (*Scramble* hardware), Signetics 2650 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `256×224` `ROT90`, **60.61 Hz** | Missing **Signetics 2650** CPU pipeline/runtime (shares *Scramble* sound/video) |
+| **Crime Fighters** | `crimfght.zip` | Konami 1989, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K007232 PCM, `320×224` `ROT0`, **59.19 Hz** | Missing **Konami custom CPU** pipeline/runtime + **K007232** PCM |
+| **Vendetta / Crime Fighters 2 (Japan)** | `vendettj.zip` | Konami 1991, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K053260 KDSC, `304×224` `ROT0`, **59.19 Hz** | Missing **Konami custom CPU** pipeline/runtime + **K053260** KDSC |
 
 The generated executables run natively on Windows with hardware-accurate graphics, palette PROMs / RAM palettes, audio synthesis, a built-in MAME-style OpenGL CRT shader with VSync, gamepad support, and **zero external runtime dependencies**.
 

@@ -102,6 +102,26 @@ def _emit_instr(ins: M6803Instr, cyc_acc: int, valid_blocks: set[int]) -> Tuple[
     if name == "ABA":
         out.append("    c->a = m6803_add8(c, c->a, c->b, 0u);")
         return out, False
+    if name == "XGDX":
+        out.append("    { uint16_t _d = m6803_get_d(c); m6803_set_d(c, c->x); c->x = _d; }")
+        return out, False
+    if name == "SLP":
+        out.append("    c->slp = 1u; c->cli_delay = 0u;")
+        out.append(f"    c->cycles += {cyc_acc}u; prev_pc = 0x{ins.pc:04X}u; c->pc = 0x{nxt:04X}u; goto dispatch;")
+        return out, True
+    if name in ("AIM", "OIM", "EIM", "TIM"):
+        imm8 = (ins.arg >> 8) & 0xFF
+        addr8 = ins.arg & 0xFF
+        ea = f"0x{addr8:04X}u" if ins.mode == "imm_dir" else f"(uint16_t)(c->x + 0x{addr8:02X}u)"
+        if name == "AIM":
+            out.append(f"    {{ uint16_t _ea = {ea}; uint8_t _r = m6803_nzv0_8(c, (uint8_t)(m6803_r8(c, _ea) & 0x{imm8:02X}u)); m6803_w8(c, _ea, _r); }}")
+        elif name == "OIM":
+            out.append(f"    {{ uint16_t _ea = {ea}; uint8_t _r = m6803_nzv0_8(c, (uint8_t)(m6803_r8(c, _ea) | 0x{imm8:02X}u)); m6803_w8(c, _ea, _r); }}")
+        elif name == "EIM":
+            out.append(f"    {{ uint16_t _ea = {ea}; uint8_t _r = m6803_nzv0_8(c, (uint8_t)(m6803_r8(c, _ea) ^ 0x{imm8:02X}u)); m6803_w8(c, _ea, _r); }}")
+        else:  # TIM
+            out.append(f"    {{ uint16_t _ea = {ea}; (void)m6803_nzv0_8(c, (uint8_t)(m6803_r8(c, _ea) & 0x{imm8:02X}u)); }}")
+        return out, False
     if name == "TSX":
         out.append("    c->x = (uint16_t)(c->s + 1u);")
         return out, False
@@ -315,10 +335,24 @@ def transpile_m6803(
         "    if (c->stop || c->cycles >= target_cycles) {",
         "        return;",
         "    }",
-        "    if (c->wai) {",
+        "    if (c->wai || c->slp) {",
         "        if (!m6803_check_irq(c)) {",
-        "            c->cycles = target_cycles;",
-        "            return;",
+        "            if (c->timer_enabled) {",
+        "                uint64_t _ev = m6803_next_timer_cycle(c);",
+        "                if (_ev > c->cycles && _ev <= target_cycles) {",
+        "                    c->cycles = _ev;",
+        "                    if (!m6803_check_irq(c)) {",
+        "                        c->cycles = target_cycles;",
+        "                        return;",
+        "                    }",
+        "                } else {",
+        "                    c->cycles = target_cycles;",
+        "                    return;",
+        "                }",
+        "            } else {",
+        "                c->cycles = target_cycles;",
+        "                return;",
+        "            }",
         "        }",
         "    } else if (did_step && c->cli_delay) {",
         "        c->cli_delay = 0u;",

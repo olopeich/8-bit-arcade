@@ -1,5 +1,6 @@
-# Extra MC6809 sound CPU entry addresses (coroutines, SFX/music tables, jump tables).
-# Format: 0xXXXX  # optional comment
+# Extra MC6809 entry addresses discovered at runtime (24-bit bank:pc when banked).
+# Format: 0xXXXX or 0xBBXXXX  # optional comment
+# Updated automatically from the missing-jumps log during rebuilds.
 
 0x80ED
 0x80F7
@@ -213,3 +214,4 @@
 0xF256
 0xF279
 0xF29A
+0xFE00  # auto table 0xC649 via 0xC642

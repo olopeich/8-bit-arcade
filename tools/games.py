@@ -57,6 +57,12 @@ class GameSpec:
     sound_noreturn_rst: FrozenSet[int] = field(default_factory=frozenset)
     sound_initial_seeds: Tuple[int, ...] = (0x0000, 0x0038)
     sound_rom_base: int = 0x0000
+    sound_bank_layout: str | None = None
+    sound_missing_file: str | None = None
+    mcu_cpu: str | None = None
+    mcu_extra_entries: str | None = None
+    mcu_missing_file: str | None = None
+    mcu_rom_base: int = 0xF000
     adpcm_cpu: str | None = None
     rom_ranges: Tuple[Tuple[int, int], ...] | None = None
     rom_base: int = 0x0000
@@ -2000,6 +2006,109 @@ WBOY_SPEC = GameSpec(
     include_dirs=["common", "games/wboy"],
 )
 
+# Splatterhouse (World, new version SH3, Namco System 1 1988) — MAME ROM_START( splatter )
+SPLATTER_SPEC = GameSpec(
+    id="splatter",
+    title="Splatterhouse (World, SH3)",
+    zip_name="splatter.zip",
+    rom_dir="rom/splatter",
+    extra_entries="games/splatter/extra_entries.txt",
+    missing_file="faltantes_splatter.txt",
+    state_file="resume_splatter.bin",
+    exe_name="games/splatter.exe",
+    cfg_path="games/splatter/splatter.cfg",
+    display_name="Splatterhouse",
+    set_name="splatter",
+    year=1988,
+    manufacturer="Namco",
+    hardware="3x MC6809E + HD63701V0 + YM2151 + CUS30 + 2x DAC",
+    directions=4,
+    num_buttons=2,
+    btn1_label="Attack",
+    btn2_label="Jump",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="m6809_namcos1",
+    bank_layout="namcos1_main",
+    sub_cpu="m6809",
+    sub_extra_entries="games/splatter/sub_extra_entries.txt",
+    sub_missing_file="faltantes_splatter_sub.txt",
+    sub_bank_layout="namcos1_sub",
+    sound_cpu="m6809",
+    sound_extra_entries="games/splatter/sound_extra_entries.txt",
+    sound_missing_file="faltantes_splatter_snd.txt",
+    sound_bank_layout="fixed_c000",
+    mcu_cpu="hd63701",
+    mcu_extra_entries="games/splatter/mcu_extra_entries.txt",
+    mcu_missing_file="faltantes_splatter_mcu.txt",
+    mcu_rom_base=0xF000,
+    region_sizes={
+        "audiocpu":  0x20000,   # sh1_snd0b.bin + sh1_snd1.bin (128 KB)
+        "mainrom":   0x80000,   # sh1_prg0..4 + sh3_prg5..7 (8 x 64 KB = 512 KB, 64 x 8 KB pages)
+        "mcu":       0x01000,   # cus64-64a1.mcu (4 KB internal HD63701V0 ROM @ 0xF000-0xFFFF)
+        "voice":     0x80000,   # sh_voi-0..3.bin (4 x 128 KB = 512 KB PCM samples)
+        "tmap_mask": 0x20000,   # sh_chr-8.bin (128 KB 1-bpp tile masks)
+        "tmap_chr":  0xC0000,   # sh_chr-0..5.bin (6 x 128 KB = 768 KB 8-bpp raw tiles)
+        "sprite":    0x100000,  # sh_obj-0..7.bin (8 x 128 KB = 1 MB 4-bpp 32x32 sprites)
+    },
+    roms={
+        "audiocpu": [
+            RomEntry("sh1_snd0b.bin", 0x00000, 0x10000, 0x03B47A5C, "6fc1cb95347880d0fcadac4d5c2a46734211afc4"),
+            RomEntry("sh1_snd1.bin",  0x10000, 0x10000, 0x8ECE9E0A, "578da932a7684c6f633dde1d6412011c727c2380"),
+        ],
+        "mainrom": [
+            RomEntry("sh1_prg0.bin",  0x00000, 0x10000, 0x4E07E6D9, "9bca8aca0041c311c403cf3b9a2365d704b39769"),
+            RomEntry("sh1_prg1.bin",  0x10000, 0x10000, 0x7A3EFE09, "2271356be580e29cf70dbb70f797fb3c49666ada"),
+            RomEntry("sh1_prg2.bin",  0x20000, 0x10000, 0x434DBE7D, "40bb1d4ed8e6563f98732501e212d7324c714af2"),
+            RomEntry("sh1_prg3.bin",  0x30000, 0x10000, 0x955CE93F, "5ba493769595bc9ebf5404a50435aaf0918d7dd3"),
+            RomEntry("sh1_prg4.bin",  0x40000, 0x10000, 0x350DEE5B, "8928a7453ff52b3c7abbf28b2ab08b2e63b16d28"),
+            RomEntry("sh3_prg5.bin",  0x50000, 0x10000, 0x3AF893D9, "b7b6080d8d7769155d0ba8d193c2876ada9c5dc6"),
+            RomEntry("sh3_prg6.bin",  0x60000, 0x10000, 0x0579E90E, "7ca32e370adce00d4f5152cfa1b691a1685e8dd1"),
+            RomEntry("sh3_prg7.bin",  0x70000, 0x10000, 0x653B4509, "59fc84654acc88a1f748e5b632cbef8a78f4288e"),
+        ],
+        "mcu": [
+            RomEntry("cus64-64a1.mcu", 0x00000, 0x01000, 0xFFB5C0BD, "7a38c0cc2553c627f4ec507fb6e807cf7d537c02"),
+        ],
+        "voice": [
+            RomEntry("sh_voi-0.bin",  0x00000, 0x20000, 0x2199CB66, "f1c4e3fb0e7c6eae50c698cded8c85a3cbd36672"),
+            RomEntry("sh_voi-1.bin",  0x20000, 0x20000, 0x9B6472AF, "b7cde805a4d25f9c332c2c13ffa474e683ec76d5"),
+            RomEntry("sh_voi-2.bin",  0x40000, 0x20000, 0x25EA75B6, "aafebbdddf4a2924d9e5a850ffb6861cb5c4a769"),
+            RomEntry("sh_voi-3.bin",  0x60000, 0x20000, 0x5EEBCDB4, "973e95a49cb1dda14e4c61580501c997fc7bc015"),
+        ],
+        "tmap_mask": [
+            RomEntry("sh_chr-8.bin",  0x00000, 0x20000, 0x321F483B, "84d75367d2e3ae210ecd17c163b336f609628a91"),
+        ],
+        "tmap_chr": [
+            RomEntry("sh_chr-0.bin",  0x00000, 0x20000, 0x4DD2EF05, "c756c0986db9e61cf44379fafb00295f0d434667"),
+            RomEntry("sh_chr-1.bin",  0x20000, 0x20000, 0x7A764999, "836aee2c9abe2a8e3806b53e051f76dcf4266212"),
+            RomEntry("sh_chr-2.bin",  0x40000, 0x20000, 0x6E6526EE, "f96a672b4293657398cfc6c1cf4ab4e4b223f7f9"),
+            RomEntry("sh_chr-3.bin",  0x60000, 0x20000, 0x8D05ABDB, "cdf6ae9edc880a1d750a4c36b9dc7150aab8e249"),
+            RomEntry("sh_chr-4.bin",  0x80000, 0x20000, 0x1E1F8488, "3649564746516260b8b2df404e0ccf874d3441f9"),
+            RomEntry("sh_chr-5.bin",  0xA0000, 0x20000, 0x684CF554, "77d3b6f03c8a96bd6e8bb7d2264fbfeb43bcde3d"),
+        ],
+        "sprite": [
+            RomEntry("sh_obj-0.bin",  0x00000, 0x20000, 0x1CEDBBAE, "22811a9376195794f18ee8d377b2548d27fc868e"),
+            RomEntry("sh_obj-1.bin",  0x20000, 0x20000, 0xE56E91EE, "12b823ca92fb518d84c0432925ae8a4b33a1354d"),
+            RomEntry("sh_obj-2.bin",  0x40000, 0x20000, 0x3DFB0230, "bf68a20544931b9673ce1f9e81b5f82e99f50bd0"),
+            RomEntry("sh_obj-3.bin",  0x60000, 0x20000, 0xE4E5A581, "e6cebef3dafbcdfd8e9e25b0796af47c8673473f"),
+            RomEntry("sh_obj-4.bin",  0x80000, 0x20000, 0xB2422182, "84cba3b7552756a206793f4c7b90fc6b8821963d"),
+            RomEntry("sh_obj-5.bin",  0xA0000, 0x20000, 0x24D0266F, "5c768343554209a7d7858afe41489a58809dd5f1"),
+            RomEntry("sh_obj-6.bin",  0xC0000, 0x20000, 0x80830B0E, "f9d69ece0827f5ec46473142d24f3191d40a0d57"),
+            RomEntry("sh_obj-7.bin",  0xE0000, 0x20000, 0x08B1953A, "f84f97e8e14ed6fcf99565d2603651831101ed2f"),
+        ],
+    },
+    c_units=[
+        ("games/splatter/ym2151.c",            ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/splatter/cus30.c",             ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/splatter/audio.c",             ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/splatter/video.c",             ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/splatter/hw.c",                ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/splatter/cpu_host_splatter.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/splatter/game_splatter.c",     ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/splatter"],
+)
+
 GAMES: Dict[str, GameSpec] = {
     DKONG_SPEC.id: DKONG_SPEC,
     CKONG_SPEC.id: CKONG_SPEC,
@@ -2026,9 +2135,10 @@ GAMES: Dict[str, GameSpec] = {
     CONTRA_SPEC.id: CONTRA_SPEC,
     SUPRMRIO_SPEC.id: SUPRMRIO_SPEC,
     WBOY_SPEC.id: WBOY_SPEC,
+    SPLATTER_SPEC.id: SPLATTER_SPEC,
 }
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC]
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:
