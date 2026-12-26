@@ -20,21 +20,41 @@ static void apply_scenario_inputs(const GameDriver *drv, int frame, int is_play,
         }
         int act_start = coin_frame + 120;
         if (frame >= act_start) {
-            int phase = ((frame - act_start) / 30) % 4;
-            switch (phase) {
-                case 0: in.right = 1; break;
-                case 1: in.down  = 1; break;
-                case 2: in.left  = 1; break;
-                case 3: in.up    = 1; break;
-            }
-            if (((frame - act_start) % 45) < 6) {
-                in.jump = 1;
-            }
-            if (drv->num_buttons >= 2 && ((frame - act_start) % 60) < 6) {
-                in.button2 = 1;
-            }
-            if (drv->num_buttons >= 3 && ((frame - act_start) % 75) < 6) {
-                in.button3 = 1;
+            if (drv->twin_stick) {
+                int phase = ((frame - act_start) / 15) % 8;
+                switch (phase) {
+                    case 0: case 2: case 4:
+                        in.up = 1;
+                        break;
+                    case 1: case 3: case 5:
+                        in.r_up = 1;
+                        break;
+                    case 6:
+                        in.right = 1;
+                        in.r_right = 1;
+                        break;
+                    case 7:
+                        in.left = 1;
+                        in.r_left = 1;
+                        break;
+                }
+            } else {
+                int phase = ((frame - act_start) / 30) % 4;
+                switch (phase) {
+                    case 0: in.right = 1; break;
+                    case 1: in.down  = 1; break;
+                    case 2: in.left  = 1; break;
+                    case 3: in.up    = 1; break;
+                }
+                if (((frame - act_start) % 45) < 6) {
+                    in.jump = 1;
+                }
+                if (drv->num_buttons >= 2 && ((frame - act_start) % 60) < 6) {
+                    in.button2 = 1;
+                }
+                if (drv->num_buttons >= 3 && ((frame - act_start) % 75) < 6) {
+                    in.button3 = 1;
+                }
             }
         }
     }

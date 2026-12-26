@@ -18,6 +18,10 @@ typedef enum {
     DK_ACT_START2,
     DK_ACT_BTN2,
     DK_ACT_BTN3,
+    DK_ACT_R_UP,
+    DK_ACT_R_DOWN,
+    DK_ACT_R_LEFT,
+    DK_ACT_R_RIGHT,
     DK_ACT_QUIT,
     DK_ACT_COUNT
 } DkongAction;
@@ -91,7 +95,11 @@ typedef struct {
 #define XPAD_A     0x1000u
 #define XPAD_B     0x2000u
 #define XPAD_X     0x4000u
-#define XPAD_Y     0x8000u
+#define XPAD_Y        0x8000u
+#define XPAD_RS_UP    0x00010000u
+#define XPAD_RS_DOWN  0x00020000u
+#define XPAD_RS_LEFT  0x00040000u
+#define XPAD_RS_RIGHT 0x00080000u
 
 #define JOY_DIR_UP    (1u << 16)
 #define JOY_DIR_DOWN  (1u << 17)
@@ -99,6 +107,7 @@ typedef struct {
 #define JOY_DIR_RIGHT (1u << 19)
 
 void        dkong_config_defaults(DkongConfig *cfg);
+void        dkong_config_set_twin_stick_defaults(DkongConfig *cfg);
 int         dkong_config_load(DkongConfig *cfg, const char *path);
 int         dkong_config_save(const DkongConfig *cfg, const char *path);
 int         dkong_config_save_titled(const DkongConfig *cfg, const char *path, const char *title);
@@ -108,6 +117,10 @@ int         dkong_config_save_ex(const DkongConfig *cfg, const char *path, const
 int         dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *title,
                                   int num_buttons, const char *btn1_label, const char *btn2_label,
                                   const char *btn3_label, int has_difficulty, int has_overclock);
+int         dkong_config_save_ex4(const DkongConfig *cfg, const char *path, const char *title,
+                                  int num_buttons, const char *btn1_label, const char *btn2_label,
+                                  const char *btn3_label, int has_difficulty, int has_overclock,
+                                  int twin_stick);
 uint8_t     dkong_config_dsw0(const DkongConfig *cfg);
 int         dkong_is_reserved_vk(uint32_t vk);
 int         dkong_is_reserved_vk_for_action(int action, uint32_t vk);

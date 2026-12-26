@@ -80,6 +80,7 @@ class GameSpec:
     btn3_label: str = "Button 3"
     has_difficulty: bool = True
     has_overclock: bool = False
+    twin_stick: bool = False
 
     @property
     def effective_cfg_path(self) -> str:
@@ -2138,7 +2139,238 @@ GAMES: Dict[str, GameSpec] = {
     SPLATTER_SPEC.id: SPLATTER_SPEC,
 }
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC]
+# Pitfall II (not encrypted, Sega System 1 sys1pio) — MAME ROM_START( pitfall2u )
+PITFALLU_SPEC = GameSpec(
+    id="pitfallu",
+    title="Pitfall II (not encrypted)",
+    zip_name="pitfallu.zip",
+    rom_dir="rom/pitfallu",
+    extra_entries="games/pitfallu/extra_entries.txt",
+    missing_file="faltantes_pitfallu.txt",
+    state_file="resume_pitfallu.bin",
+    exe_name="games/pitfallu.exe",
+    cfg_path="games/pitfallu/pitfallu.cfg",
+    display_name="Pitfall II",
+    set_name="pitfallu",
+    year=1985,
+    manufacturer="Sega",
+    hardware="Dual Z80 + 2x SN76489",
+    directions=4,
+    num_buttons=1,
+    btn1_label="Jump",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="",
+    noreturn_rst=frozenset(),
+    noreturn_calls=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    sound_cpu="z80",
+    sound_extra_entries="games/pitfallu/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":  0xC000,   # 48 KB (unencrypted Z80 ROM)
+        "audiocpu": 0x2000,   # 8 KB sound Z80 ROM
+        "tiles":    0xC000,   # 48 KB (3 planes x 16 KB = 2,048 8x8 3-bpp tiles)
+        "sprites":  0x8000,   # 32 KB (1 bank, 4-bpp variable-width)
+        "proms":    0x0100,   # 256 B priority/collision lookup PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("epr-6623.116",  0x0000, 0x4000, 0xBCB47ED6, "d33421999f899c0a4dc0d4553614c1f5c7027257"),
+            RomEntry("epr-6624a.109", 0x4000, 0x4000, 0x6E8B09C1, "4869ca4d3f0b08cd3df4c82be9cfc774ddeb3010"),
+            RomEntry("epr-6625.96",   0x8000, 0x4000, 0xDC5484BA, "62fffff7d935c104def5f09e9dc4a26fa4ce4f94"),
+        ],
+        "audiocpu": [
+            RomEntry("epr-6462.120",  0x0000, 0x2000, 0x86BB9185, "89add2e3784e8f5a20b895fb2c4466bdd6c34b0c"),
+        ],
+        "tiles": [
+            RomEntry("epr-6474a.62",  0x0000, 0x2000, 0x9F1711B9, "c652010a8b19828f81fd101aa1ea781e250c4ec2"),
+            RomEntry("epr-6473a.61",  0x2000, 0x2000, 0x8E53B8DD, "23e04589f2b523d6b8e46d16f40e59685e27f522"),
+            RomEntry("epr-6472a.64",  0x4000, 0x2000, 0xE0F34A11, "b7a96a1867f8bd3cc1251b5fd12991c406e62a37"),
+            RomEntry("epr-6471a.63",  0x6000, 0x2000, 0xD5BC805C, "520afa7617e8dfd09bf469c01ac606a4a3acdc5e"),
+            RomEntry("epr-6470a.66",  0x8000, 0x2000, 0x1439729F, "54ea6ef54be6dcc2a5d00f7f817fd8836a02b3b9"),
+            RomEntry("epr-6469a.65",  0xA000, 0x2000, 0xE4AC6921, "f95e3b368c2c6dbf8265fb314d73019fe7dcce22"),
+        ],
+        "sprites": [
+            RomEntry("epr-6454a.117", 0x0000, 0x4000, 0xA5D96780, "e0571f6fd031bbe2d971c3be7b96a017b0ea4be9"),
+            RomEntry("epr-6455.05",   0x4000, 0x4000, 0x32EE64A1, "21743f78735fc9105fbbfac420bdaa2965b4b56f"),
+        ],
+        "proms": [
+            RomEntry("pr-5317.76",    0x0000, 0x0100, 0x648350B8, "c7986aa9127ef5b50b845434cb4e81dff9861cd2"),
+        ],
+    },
+    c_units=[
+        ("games/pitfallu/sn76489.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pitfallu/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pitfallu/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pitfallu/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/pitfallu/game_pitfallu.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/pitfallu"],
+)
+
+GAMES[PITFALLU_SPEC.id] = PITFALLU_SPEC
+
+# Crazy Climber (US set 1, Nichibutsu 1980) — MAME ROM_START( cclimber )
+CCLIMBER_SPEC = GameSpec(
+    id="cclimber",
+    title="Crazy Climber (US set 1)",
+    zip_name="cclimber.zip",
+    rom_dir="rom/cclimber",
+    extra_entries="games/cclimber/extra_entries.txt",
+    missing_file="faltantes_cclimber.txt",
+    state_file="resume_cclimber.bin",
+    exe_name="games/cclimber.exe",
+    cfg_path="games/cclimber/cclimber.cfg",
+    display_name="Crazy Climber",
+    set_name="cclimber",
+    year=1980,
+    manufacturer="Nichibutsu",
+    hardware="Z80 + AY-3-8910 + 4-bit DAC",
+    directions=4,
+    twin_stick=True,
+    num_buttons=0,
+    btn1_label="",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="cclimber",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0066),
+    region_sizes={
+        "maincpu":   0x5000,  # 20 KB (opcode-encrypted Z80 ROM)
+        "tile":      0x4000,  # 16 KB (4x2 KB with 2 KB gaps at 0x0800/0x1800/0x2800/0x3800)
+        "bigsprite": 0x1000,  # 4 KB (2x2 KB 2-bpp 8x8 bigsprite tiles)
+        "proms":     0x0060,  # 96 B (3x32 B resistor-weighted RGB PROMs)
+        "samples":   0x2000,  # 8 KB (4-bit R-2R DAC PCM voice samples)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("cc11", 0x0000, 0x1000, 0x217EC4FF, "334604c3a051d57440a9d0bfc34b809418ef1d2d"),
+            RomEntry("cc10", 0x1000, 0x1000, 0xB3C26CEF, "f52cb5482c12a9c5fb56e2e2aec7cab0ed23e5a5"),
+            RomEntry("cc09", 0x2000, 0x1000, 0x6DB0879C, "c0ba1976c1dcd6edadd78073173a26851ae8dd4f"),
+            RomEntry("cc08", 0x3000, 0x1000, 0xF48C5FE3, "79072bbbf37387998ffd031afe8eb569a16fa9bd"),
+            RomEntry("cc07", 0x4000, 0x1000, 0x3E873BAF, "8870dc5948cdd3c8d2fe9e54a20cf6c311c94e53"),
+        ],
+        "tile": [
+            RomEntry("cc06", 0x0000, 0x0800, 0x481B64CC, "3f35c545fc784ed4f969aba2d7be6e13a5ae32b7"),
+            RomEntry("cc05", 0x1000, 0x0800, 0x2C33B760, "2edea8fe13376fbd51a5586d97aba3b30d78e94b"),
+            RomEntry("cc04", 0x2000, 0x0800, 0x332347CB, "4115ca32af73f1791635b7d9e093bf77088a8222"),
+            RomEntry("cc03", 0x3000, 0x0800, 0x4E4B3658, "0d39a8cb5cd6cf06008be60707f9b277a8a32a2d"),
+        ],
+        "bigsprite": [
+            RomEntry("cc02", 0x0000, 0x0800, 0x14F3ECC9, "a1b5121abfbe8f07580eb3fa6384352d239a3d75"),
+            RomEntry("cc01", 0x0800, 0x0800, 0x21C0F9FB, "44fad56d302a439257216ddac9fd62b3666589f1"),
+        ],
+        "proms": [
+            RomEntry("cclimber.pr1", 0x0000, 0x0020, 0x751C3325, "edce2bc883996c1d72dc6c1c9f62799b162d415a"),
+            RomEntry("cclimber.pr2", 0x0020, 0x0020, 0xAB1940FA, "8d98e05cbaa6f55770c12e0a9a8ed9c73cc54423"),
+            RomEntry("cclimber.pr3", 0x0040, 0x0020, 0x71317756, "1195f0a037e379cc1a3c0314cb746f5cd2bffe50"),
+        ],
+        "samples": [
+            RomEntry("cc13", 0x0000, 0x1000, 0xE0042F75, "86cb31b110742a0f7ae33052c88f42d00deb5468"),
+            RomEntry("cc12", 0x1000, 0x1000, 0x5DA13AAA, "b2d41e69435d09c456648a10e33f5e1fbb0bc64c"),
+        ],
+    },
+    c_units=[
+        ("games/cclimber/ay8910.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/cclimber/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/cclimber/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/cclimber/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/cclimber/game_cclimber.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/cclimber"],
+)
+
+GAMES[CCLIMBER_SPEC.id] = CCLIMBER_SPEC
+
+# Choplifter (unprotected, Sega System 2 sys2row, 1985) — MAME ROM_START( chopliftu )
+CHPLFTB_SPEC = GameSpec(
+    id="chplftb",
+    title="Choplifter (unprotected)",
+    zip_name="chplftb.zip",
+    rom_dir="rom/chplftb",
+    extra_entries="games/chplftb/extra_entries.txt",
+    missing_file="faltantes_chplftb.txt",
+    state_file="resume_chplftb.bin",
+    exe_name="games/chplftb.exe",
+    cfg_path="games/chplftb/chplftb.cfg",
+    display_name="Choplifter",
+    set_name="chplftb",
+    year=1985,
+    manufacturer="Sega",
+    hardware="Dual Z80 + 2x SN76489A (System 2)",
+    directions=8,
+    num_buttons=2,
+    btn1_label="Fire",
+    btn2_label="Turn",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_port=0x15,
+    bank_layout="fixed32k_banks16k",
+    bank_shift=2,
+    bank_mask=0x03,
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0013, 0x0038, 0x038000, 0x0380A8, 0x038400, 0x038622, 0x039400, 0x03A000),
+    sound_cpu="z80",
+    sound_extra_entries="games/chplftb/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":     0x20000,  # 32 KB fixed + 4 x 16 KB banked Z80 ROM
+        "audiocpu":    0x08000,  # 32 KB flat sound Z80 ROM
+        "tiles":       0x18000,  # 96 KB 8x8 3-bpp tiles (4,096 tiles)
+        "sprites":     0x20000,  # 128 KB 4-bpp sprites (4 banks x 32 KB)
+        "color_proms": 0x00300,  # 3 x 256 B RGB palette PROMs
+        "proms":       0x00100,  # 256 B priority/collision lookup PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("epr-7152.90",  0x00000, 0x8000, 0xFE49D83E, "307be38dd73ed37b275c1b464d266a752cb06132"),
+            RomEntry("epr-7153.91",  0x10000, 0x8000, 0x48697666, "0f4c6db9558272f5ceb347e742b284474f18b707"),
+            RomEntry("epr-7154.92",  0x18000, 0x8000, 0x56D6222A, "ad8ccf15fe7f1d6716f78490892da0167d79f678"),
+        ],
+        "audiocpu": [
+            RomEntry("epr-7130.126", 0x00000, 0x8000, 0x346AF118, "ef579818a45b8ebb276d5832092b26e232d5a737"),
+        ],
+        "tiles": [
+            RomEntry("epr-7127.4",   0x00000, 0x8000, 0x1E708F6D, "b975e13bdc44105e7a15c2694e3ec53b60e23e5e"),
+            RomEntry("epr-7128.5",   0x08000, 0x8000, 0xB922E787, "16087671ec7de25f749b5fd66409d48ef7b35820"),
+            RomEntry("epr-7129.6",   0x10000, 0x8000, 0xBD3B6E6E, "c66f21b98cb8fc61a9318041ac1812c13099d974"),
+        ],
+        "sprites": [
+            RomEntry("epr-7121.87",  0x00000, 0x8000, 0xF2B88F73, "2b06da1beabbea82d502fbe12f6ec3ef26056edd"),
+            RomEntry("epr-7120.86",  0x08000, 0x8000, 0x517D7FD3, "3fb5c00224920c3f62fb86e82caf0fee2293e1e2"),
+            RomEntry("epr-7123.89",  0x10000, 0x8000, 0x8F16A303, "5f2465505f001dc052e9de4cf66bc1d53fc8c7da"),
+            RomEntry("epr-7122.88",  0x18000, 0x8000, 0x7C93F160, "6ab156cad7556808496070f8b02a708ce405c492"),
+        ],
+        "color_proms": [
+            RomEntry("pr7119.20",    0x00000, 0x0100, 0xB2A8260F, "36c1debb4b3f2f190a25b18d533319d7380416de"),
+            RomEntry("pr7118.14",    0x00100, 0x0100, 0x693E20C7, "9ebf4bd2c30ddd9648bc4b41c7739cfdf80100da"),
+            RomEntry("pr7117.8",     0x00200, 0x0100, 0x4124307E, "cee28d891e6ce732c43a61acb5beeafd2200cf37"),
+        ],
+        "proms": [
+            RomEntry("pr5317.28",    0x00000, 0x0100, 0x648350B8, "c7986aa9127ef5b50b845434cb4e81dff9861cd2"),
+        ],
+    },
+    c_units=[
+        ("games/chplftb/sn76489.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/chplftb/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/chplftb/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/chplftb/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/chplftb/game_chplftb.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/chplftb"],
+)
+
+GAMES[CHPLFTB_SPEC.id] = CHPLFTB_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

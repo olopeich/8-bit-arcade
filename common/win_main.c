@@ -256,7 +256,9 @@ static void update_inputs(void) {
     in.left    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_LEFT,   g_keys, &g_pad);
     in.up      = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_UP,     g_keys, &g_pad);
     in.down    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_DOWN,   g_keys, &g_pad);
-    in.jump    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_JUMP,   g_keys, &g_pad);
+    in.jump    = (g_drv->twin_stick && g_drv->num_buttons < 1)
+                     ? 0u
+                     : (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_JUMP, g_keys, &g_pad);
     in.coin    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_COIN,   g_keys, &g_pad);
     in.start1  = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_START1, g_keys, &g_pad);
     in.start2  = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_START2, g_keys, &g_pad);
@@ -265,6 +267,18 @@ static void update_inputs(void) {
                      : 0u;
     in.button3 = (g_drv->num_buttons >= 3)
                      ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_BTN3, g_keys, &g_pad)
+                     : 0u;
+    in.r_right = g_drv->twin_stick
+                     ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_R_RIGHT, g_keys, &g_pad)
+                     : 0u;
+    in.r_left  = g_drv->twin_stick
+                     ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_R_LEFT,  g_keys, &g_pad)
+                     : 0u;
+    in.r_up    = g_drv->twin_stick
+                     ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_R_UP,    g_keys, &g_pad)
+                     : 0u;
+    in.r_down  = g_drv->twin_stick
+                     ? (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_R_DOWN,  g_keys, &g_pad)
                      : 0u;
     g_drv->set_inputs(&in);
 }
@@ -521,6 +535,9 @@ static int any_input_held(void) {
 static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) {
     DkongConfig defaults;
     dkong_config_defaults(&defaults);
+    if (g_drv->twin_stick) {
+        dkong_config_set_twin_stick_defaults(&defaults);
+    }
 
     g_wizard_active = 1;
     printf("\n=== Initial Control Setup - %s (%s) ===\n", g_drv->title, cfg_path);
@@ -531,10 +548,17 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
     int active_acts[DK_ACT_COUNT];
     int active_count = 0;
     for (int a = 0; a < DK_ACT_COUNT; a++) {
+        if (a == DK_ACT_JUMP && g_drv->twin_stick && g_drv->num_buttons < 1) {
+            continue;
+        }
         if (a == DK_ACT_BTN2 && g_drv->num_buttons < 2) {
             continue;
         }
         if (a == DK_ACT_BTN3 && g_drv->num_buttons < 3) {
+            continue;
+        }
+        if ((a == DK_ACT_R_UP || a == DK_ACT_R_DOWN || a == DK_ACT_R_LEFT || a == DK_ACT_R_RIGHT) &&
+            !g_drv->twin_stick) {
             continue;
         }
         if (a == DK_ACT_QUIT) {
@@ -642,9 +666,10 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
     }
 
     g_wizard_active = 0;
-    if (dkong_config_save_ex3(cfg, cfg_path, g_drv->title,
+    if (dkong_config_save_ex4(cfg, cfg_path, g_drv->title,
                               g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
-                              g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock)) {
+                              g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock,
+                              g_drv->twin_stick)) {
         printf("[CFG] Configuration saved to '%s'.\n\n", cfg_path);
     }
     return 1;
@@ -785,6 +810,9 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (g_drv->twin_stick) {
+        dkong_config_set_twin_stick_defaults(&g_cfg);
+    }
     int cfg_existed = dkong_config_load(&g_cfg, cfg_path);
     if (cli_overclock >= 1) {
         g_cfg.overclock = cli_overclock;
@@ -798,9 +826,10 @@ int main(int argc, char **argv) {
     if (!cfg_existed) {
         printf("[CFG] '%s' does not exist; creating with default values.\n", cfg_path);
         if (!run_wizard) {
-            dkong_config_save_ex3(&g_cfg, cfg_path, g_drv->title,
+            dkong_config_save_ex4(&g_cfg, cfg_path, g_drv->title,
                                   g_drv->num_buttons, g_drv->btn1_label, g_drv->btn2_label,
-                                  g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock);
+                                  g_drv->btn3_label, g_drv->has_difficulty, g_drv->has_overclock,
+                                  g_drv->twin_stick);
         }
     } else {
         if (g_drv->has_overclock) {

@@ -24,6 +24,10 @@ typedef struct {
     uint8_t start2;
     uint8_t button2;
     uint8_t button3;
+    uint8_t r_right;
+    uint8_t r_left;
+    uint8_t r_up;
+    uint8_t r_down;
 } GameInputs;
 
 typedef struct GameDriver {
@@ -82,6 +86,7 @@ typedef struct GameDriver {
     const char *btn3_label;
     int         has_difficulty;
     int         has_overclock;
+    int         twin_stick;
 
     /* Optional Motorola 6809 CPU hooks (used when linked with cpu_host_m6809.c) */
     void (*reset_m6809)(M6809CPU *cpu, const DkongConfig *cfg, const char *missing_path);

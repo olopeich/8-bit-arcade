@@ -28,6 +28,10 @@ from tools.launcher_cfg import (
     XPAD_RB,
     XPAD_RIGHT,
     XPAD_RS,
+    XPAD_RS_DOWN,
+    XPAD_RS_LEFT,
+    XPAD_RS_RIGHT,
+    XPAD_RS_UP,
     XPAD_START,
     XPAD_UP,
     XPAD_X,
@@ -45,6 +49,7 @@ _XPAD_BITS = (
     XPAD_UP, XPAD_DOWN, XPAD_LEFT, XPAD_RIGHT,
     XPAD_START, XPAD_BACK, XPAD_LS, XPAD_RS,
     XPAD_LB, XPAD_RB, XPAD_A, XPAD_B, XPAD_X, XPAD_Y,
+    XPAD_RS_UP, XPAD_RS_DOWN, XPAD_RS_LEFT, XPAD_RS_RIGHT,
 )
 
 # Virtual keys we scan for keyboard bindings (skip generic mouse buttons 0x01-0x06
@@ -223,6 +228,14 @@ class InputPoller:
             mask |= XPAD_UP
         elif gp.sThumbLY < -XPAD_DEADZONE:
             mask |= XPAD_DOWN
+        if gp.sThumbRX < -XPAD_DEADZONE:
+            mask |= XPAD_RS_LEFT
+        elif gp.sThumbRX > XPAD_DEADZONE:
+            mask |= XPAD_RS_RIGHT
+        if gp.sThumbRY > XPAD_DEADZONE:
+            mask |= XPAD_RS_UP
+        elif gp.sThumbRY < -XPAD_DEADZONE:
+            mask |= XPAD_RS_DOWN
         return mask
 
     def _poll_gamepad_masks(self, now: float) -> None:

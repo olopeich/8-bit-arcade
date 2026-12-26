@@ -59,6 +59,10 @@ static const char *const k_action_keys[DK_ACT_COUNT] = {
     "ctrl_start2",
     "ctrl_button2",
     "ctrl_button3",
+    "ctrl_r_up",
+    "ctrl_r_down",
+    "ctrl_r_left",
+    "ctrl_r_right",
     "ctrl_quit",
 };
 
@@ -73,6 +77,10 @@ static const char *const k_action_labels[DK_ACT_COUNT] = {
     "Start 2P",
     "Button 2",
     "Button 3",
+    "Right Stick Up",
+    "Right Stick Down",
+    "Right Stick Left",
+    "Right Stick Right",
     "Quit to Launcher",
 };
 
@@ -87,6 +95,10 @@ static const char *const k_action_comments[DK_ACT_COUNT] = {
     "Start 2-player game",
     "Secondary action (e.g. jump / button 2)",
     "Tertiary action (e.g. kick / button 3)",
+    "Right stick up (twin-stick)",
+    "Right stick down (twin-stick)",
+    "Right stick left (twin-stick)",
+    "Right stick right (twin-stick)",
     "Quit game / return to launcher",
 };
 
@@ -188,8 +200,12 @@ static const NamedCode k_named_xpad[] = {
     { "PAD_RB",    XPAD_RB },
     { "PAD_BACK",  XPAD_BACK },
     { "PAD_START", XPAD_START },
-    { "PAD_LS",    XPAD_LS },
-    { "PAD_RS",    XPAD_RS },
+    { "PAD_LS",       XPAD_LS },
+    { "PAD_RS",       XPAD_RS },
+    { "PAD_RS_UP",    XPAD_RS_UP },
+    { "PAD_RS_DOWN",  XPAD_RS_DOWN },
+    { "PAD_RS_LEFT",  XPAD_RS_LEFT },
+    { "PAD_RS_RIGHT", XPAD_RS_RIGHT },
     { NULL, 0 }
 };
 
@@ -407,7 +423,22 @@ void dkong_config_defaults(DkongConfig *cfg) {
     set_default_bind(&cfg->actions[DK_ACT_START2], BIND_KEY, '2',      BIND_NONE, 0);
     set_default_bind(&cfg->actions[DK_ACT_BTN2],   BIND_KEY, 'X',      BIND_XPAD, XPAD_B);
     set_default_bind(&cfg->actions[DK_ACT_BTN3],   BIND_KEY, 'C',      BIND_XPAD, XPAD_X);
+    set_default_bind(&cfg->actions[DK_ACT_R_UP],    BIND_KEY, VK_UP,    BIND_XPAD, XPAD_RS_UP);
+    set_default_bind(&cfg->actions[DK_ACT_R_DOWN],  BIND_KEY, VK_DOWN,  BIND_XPAD, XPAD_RS_DOWN);
+    set_default_bind(&cfg->actions[DK_ACT_R_LEFT],  BIND_KEY, VK_LEFT,  BIND_XPAD, XPAD_RS_LEFT);
+    set_default_bind(&cfg->actions[DK_ACT_R_RIGHT], BIND_KEY, VK_RIGHT, BIND_XPAD, XPAD_RS_RIGHT);
     set_default_bind(&cfg->actions[DK_ACT_QUIT],   BIND_KEY, VK_ESCAPE, BIND_NONE, 0);
+}
+
+void dkong_config_set_twin_stick_defaults(DkongConfig *cfg) {
+    set_default_bind(&cfg->actions[DK_ACT_UP],      BIND_KEY, 'W',      BIND_XPAD, XPAD_UP);
+    set_default_bind(&cfg->actions[DK_ACT_DOWN],    BIND_KEY, 'S',      BIND_XPAD, XPAD_DOWN);
+    set_default_bind(&cfg->actions[DK_ACT_LEFT],    BIND_KEY, 'A',      BIND_XPAD, XPAD_LEFT);
+    set_default_bind(&cfg->actions[DK_ACT_RIGHT],   BIND_KEY, 'D',      BIND_XPAD, XPAD_RIGHT);
+    set_default_bind(&cfg->actions[DK_ACT_R_UP],    BIND_KEY, VK_UP,    BIND_XPAD, XPAD_RS_UP);
+    set_default_bind(&cfg->actions[DK_ACT_R_DOWN],  BIND_KEY, VK_DOWN,  BIND_XPAD, XPAD_RS_DOWN);
+    set_default_bind(&cfg->actions[DK_ACT_R_LEFT],  BIND_KEY, VK_LEFT,  BIND_XPAD, XPAD_RS_LEFT);
+    set_default_bind(&cfg->actions[DK_ACT_R_RIGHT], BIND_KEY, VK_RIGHT, BIND_XPAD, XPAD_RS_RIGHT);
 }
 
 uint8_t dkong_config_dsw0(const DkongConfig *cfg) {
@@ -616,9 +647,10 @@ static void ensure_parent_dirs(const char *path) {
     }
 }
 
-int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *title,
+int dkong_config_save_ex4(const DkongConfig *cfg, const char *path, const char *title,
                           int num_buttons, const char *btn1_label, const char *btn2_label,
-                          const char *btn3_label, int has_difficulty, int has_overclock) {
+                          const char *btn3_label, int has_difficulty, int has_overclock,
+                          int twin_stick) {
     ensure_parent_dirs(path);
     FILE *fp = fopen(path, "w");
     if (!fp) {
@@ -699,17 +731,30 @@ int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *
     fprintf(fp, "#           KEY_RIGHT, KEY_SPACE, KEY_ENTER, KEY_SHIFT, KEY_CTRL, KEY_ALT,\n");
     fprintf(fp, "#           KEY_TAB, KEY_BACKSPACE, KEY_NUM0..KEY_NUM9, KEY_F1..KEY_F12\n");
     fprintf(fp, "# XInput  : PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_X,\n");
-    fprintf(fp, "#           PAD_Y, PAD_LB, PAD_RB, PAD_BACK, PAD_START, PAD_LS, PAD_RS\n");
+    fprintf(fp, "#           PAD_Y, PAD_LB, PAD_RB, PAD_BACK, PAD_START, PAD_LS, PAD_RS,\n");
+    fprintf(fp, "#           PAD_RS_UP, PAD_RS_DOWN, PAD_RS_LEFT, PAD_RS_RIGHT\n");
     fprintf(fp, "# WinMM   : JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_BTN1..JOY_BTN16\n\n");
 
     for (int a = 0; a < DK_ACT_COUNT; a++) {
+        if (a == DK_ACT_JUMP && twin_stick && num_buttons < 1) {
+            continue;
+        }
         if (a == DK_ACT_BTN2 && num_buttons < 2) {
             continue;
         }
         if (a == DK_ACT_BTN3 && num_buttons < 3) {
             continue;
         }
+        if ((a == DK_ACT_R_UP || a == DK_ACT_R_DOWN || a == DK_ACT_R_LEFT || a == DK_ACT_R_RIGHT) && !twin_stick) {
+            continue;
+        }
         const char *comment = k_action_comments[a];
+        if (twin_stick) {
+            if (a == DK_ACT_UP) comment = "Left stick up";
+            else if (a == DK_ACT_DOWN) comment = "Left stick down";
+            else if (a == DK_ACT_LEFT) comment = "Left stick left";
+            else if (a == DK_ACT_RIGHT) comment = "Left stick right";
+        }
         if (a == DK_ACT_JUMP && btn1_label && btn1_label[0]) {
             comment = btn1_label;
         } else if (a == DK_ACT_BTN2 && btn2_label && btn2_label[0]) {
@@ -744,6 +789,13 @@ int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *
 
     fclose(fp);
     return 1;
+}
+
+int dkong_config_save_ex3(const DkongConfig *cfg, const char *path, const char *title,
+                          int num_buttons, const char *btn1_label, const char *btn2_label,
+                          const char *btn3_label, int has_difficulty, int has_overclock) {
+    return dkong_config_save_ex4(cfg, path, title, num_buttons, btn1_label, btn2_label, btn3_label,
+                                 has_difficulty, has_overclock, 0);
 }
 
 int dkong_config_save_ex(const DkongConfig *cfg, const char *path, const char *title,
@@ -825,6 +877,10 @@ void dkong_pad_poll(DkongPadState *pad) {
                 if (st.Gamepad.sThumbLX >  dead) m |= XPAD_RIGHT;
                 if (st.Gamepad.sThumbLY >  dead) m |= XPAD_UP;
                 if (st.Gamepad.sThumbLY < -dead) m |= XPAD_DOWN;
+                if (st.Gamepad.sThumbRX < -dead) m |= XPAD_RS_LEFT;
+                if (st.Gamepad.sThumbRX >  dead) m |= XPAD_RS_RIGHT;
+                if (st.Gamepad.sThumbRY >  dead) m |= XPAD_RS_UP;
+                if (st.Gamepad.sThumbRY < -dead) m |= XPAD_RS_DOWN;
                 pad->xpad_mask = m;
             } else {
                 pad->xpad_poll_cooldown = 30;

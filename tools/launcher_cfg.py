@@ -36,6 +36,10 @@ XPAD_A = 0x1000
 XPAD_B = 0x2000
 XPAD_X = 0x4000
 XPAD_Y = 0x8000
+XPAD_RS_UP = 0x00010000
+XPAD_RS_DOWN = 0x00020000
+XPAD_RS_LEFT = 0x00040000
+XPAD_RS_RIGHT = 0x00080000
 
 # WinMM joystick directional bits (match common/config.h)
 JOY_DIR_UP = 1 << 16
@@ -127,6 +131,10 @@ ALL_GAME_ACTION_KEYS: Tuple[str, ...] = (
     "ctrl_start2",
     "ctrl_button2",
     "ctrl_button3",
+    "ctrl_r_up",
+    "ctrl_r_down",
+    "ctrl_r_left",
+    "ctrl_r_right",
     "ctrl_quit",
 )
 
@@ -141,6 +149,10 @@ _ACTION_COMMENTS: Dict[str, str] = {
     "ctrl_start2": "Start 2-player game",
     "ctrl_button2": "Secondary action (button 2)",
     "ctrl_button3": "Tertiary action (button 3)",
+    "ctrl_r_up": "Right stick up (twin-stick)",
+    "ctrl_r_down": "Right stick down (twin-stick)",
+    "ctrl_r_left": "Right stick left (twin-stick)",
+    "ctrl_r_right": "Right stick right (twin-stick)",
     "ctrl_quit": "Quit game / return to launcher",
 }
 
@@ -188,6 +200,10 @@ _NAMED_XPAD: Tuple[Tuple[str, int], ...] = (
     ("PAD_START", XPAD_START),
     ("PAD_LS", XPAD_LS),
     ("PAD_RS", XPAD_RS),
+    ("PAD_RS_UP", XPAD_RS_UP),
+    ("PAD_RS_DOWN", XPAD_RS_DOWN),
+    ("PAD_RS_LEFT", XPAD_RS_LEFT),
+    ("PAD_RS_RIGHT", XPAD_RS_RIGHT),
 )
 
 _XPAD_TO_TOKEN: Dict[int, str] = {code: name for name, code in _NAMED_XPAD}
@@ -226,6 +242,10 @@ _DISPLAY_NAMES: Dict[str, str] = {
     "PAD_START": "Pad Start",
     "PAD_LS": "Pad LS",
     "PAD_RS": "Pad RS",
+    "PAD_RS_UP": "Pad R-Up",
+    "PAD_RS_DOWN": "Pad R-Down",
+    "PAD_RS_LEFT": "Pad R-Left",
+    "PAD_RS_RIGHT": "Pad R-Right",
     "JOY_UP": "Joy Up",
     "JOY_DOWN": "Joy Down",
     "JOY_LEFT": "Joy Left",
@@ -339,8 +359,26 @@ def token_to_bind(raw: str) -> Binding | None:
     return None
 
 
-def default_game_actions() -> Dict[str, List[Binding]]:
+def default_game_actions(spec: GameSpec | None = None) -> Dict[str, List[Binding]]:
     """Return default gameplay bindings matching dkong_config_defaults()."""
+    if spec is not None and spec.twin_stick:
+        return {
+            "ctrl_right": [Binding(BIND_KEY, ord("D")), Binding(BIND_XPAD, XPAD_RIGHT)],
+            "ctrl_left": [Binding(BIND_KEY, ord("A")), Binding(BIND_XPAD, XPAD_LEFT)],
+            "ctrl_up": [Binding(BIND_KEY, ord("W")), Binding(BIND_XPAD, XPAD_UP)],
+            "ctrl_down": [Binding(BIND_KEY, ord("S")), Binding(BIND_XPAD, XPAD_DOWN)],
+            "ctrl_jump": [Binding(BIND_KEY, VK_SPACE), Binding(BIND_XPAD, XPAD_A)],
+            "ctrl_coin": [Binding(BIND_KEY, ord("5")), Binding(BIND_XPAD, XPAD_BACK)],
+            "ctrl_start1": [Binding(BIND_KEY, ord("1")), Binding(BIND_XPAD, XPAD_START)],
+            "ctrl_start2": [Binding(BIND_KEY, ord("2"))],
+            "ctrl_button2": [Binding(BIND_KEY, ord("X")), Binding(BIND_XPAD, XPAD_B)],
+            "ctrl_button3": [Binding(BIND_KEY, ord("C")), Binding(BIND_XPAD, XPAD_X)],
+            "ctrl_r_up": [Binding(BIND_KEY, VK_UP), Binding(BIND_XPAD, XPAD_RS_UP)],
+            "ctrl_r_down": [Binding(BIND_KEY, VK_DOWN), Binding(BIND_XPAD, XPAD_RS_DOWN)],
+            "ctrl_r_left": [Binding(BIND_KEY, VK_LEFT), Binding(BIND_XPAD, XPAD_RS_LEFT)],
+            "ctrl_r_right": [Binding(BIND_KEY, VK_RIGHT), Binding(BIND_XPAD, XPAD_RS_RIGHT)],
+            "ctrl_quit": [Binding(BIND_KEY, VK_ESCAPE)],
+        }
     return {
         "ctrl_right": [Binding(BIND_KEY, VK_RIGHT), Binding(BIND_XPAD, XPAD_RIGHT)],
         "ctrl_left": [Binding(BIND_KEY, VK_LEFT), Binding(BIND_XPAD, XPAD_LEFT)],
@@ -352,13 +390,41 @@ def default_game_actions() -> Dict[str, List[Binding]]:
         "ctrl_start2": [Binding(BIND_KEY, ord("2"))],
         "ctrl_button2": [Binding(BIND_KEY, ord("X")), Binding(BIND_XPAD, XPAD_B)],
         "ctrl_button3": [Binding(BIND_KEY, ord("C")), Binding(BIND_XPAD, XPAD_X)],
+        "ctrl_r_up": [Binding(BIND_KEY, VK_UP), Binding(BIND_XPAD, XPAD_RS_UP)],
+        "ctrl_r_down": [Binding(BIND_KEY, VK_DOWN), Binding(BIND_XPAD, XPAD_RS_DOWN)],
+        "ctrl_r_left": [Binding(BIND_KEY, VK_LEFT), Binding(BIND_XPAD, XPAD_RS_LEFT)],
+        "ctrl_r_right": [Binding(BIND_KEY, VK_RIGHT), Binding(BIND_XPAD, XPAD_RS_RIGHT)],
         "ctrl_quit": [Binding(BIND_KEY, VK_ESCAPE)],
     }
 
 
 def game_actions_for_spec(spec: GameSpec) -> List[Tuple[str, str]]:
     """Return ordered (cfg_key, ui_label) tuples for controls used by `spec`."""
-    out: List[Tuple[str, str]] = []
+    if spec.twin_stick:
+        out: List[Tuple[str, str]] = [
+            ("ctrl_up", "Left Stick Up"),
+            ("ctrl_down", "Left Stick Down"),
+            ("ctrl_left", "Left Stick Left"),
+            ("ctrl_right", "Left Stick Right"),
+            ("ctrl_r_up", "Right Stick Up"),
+            ("ctrl_r_down", "Right Stick Down"),
+            ("ctrl_r_left", "Right Stick Left"),
+            ("ctrl_r_right", "Right Stick Right"),
+        ]
+        if spec.num_buttons >= 1:
+            out.append(("ctrl_jump", spec.btn1_label or "Button 1"))
+        if spec.num_buttons >= 2:
+            out.append(("ctrl_button2", spec.btn2_label or "Button 2"))
+        if spec.num_buttons >= 3:
+            out.append(("ctrl_button3", spec.btn3_label or "Button 3"))
+        out.extend([
+            ("ctrl_coin", "Insert Coin"),
+            ("ctrl_start1", "Start 1P"),
+            ("ctrl_start2", "Start 2P"),
+            ("ctrl_quit", "Quit to Launcher"),
+        ])
+        return out
+    out = []
     if spec.directions >= 4:
         out.extend([
             ("ctrl_up", "Move Up"),
@@ -439,7 +505,7 @@ def _strip_comment(line: str) -> str:
 
 def load_game_config(spec: GameSpec) -> GameConfig:
     """Load per-game .cfg from games/<id>/<id>.cfg (migrating legacy cfg/<id>.cfg if needed)."""
-    cfg = GameConfig()
+    cfg = GameConfig(actions=default_game_actions(spec))
     primary = Path(spec.effective_cfg_path)
     legacy = Path("cfg") / f"{spec.id}.cfg"
 
@@ -605,11 +671,24 @@ def save_game_config(spec: GameSpec, cfg: GameConfig, path: Path | None = None) 
     ])
 
     for key in ALL_GAME_ACTION_KEYS:
+        if key == "ctrl_jump" and spec.twin_stick and spec.num_buttons < 1:
+            continue
         if key == "ctrl_button2" and spec.num_buttons < 2:
             continue
         if key == "ctrl_button3" and spec.num_buttons < 3:
             continue
+        if key in ("ctrl_r_up", "ctrl_r_down", "ctrl_r_left", "ctrl_r_right") and not spec.twin_stick:
+            continue
         comment = _ACTION_COMMENTS.get(key, key)
+        if spec.twin_stick:
+            if key == "ctrl_up":
+                comment = "Left stick up"
+            elif key == "ctrl_down":
+                comment = "Left stick down"
+            elif key == "ctrl_left":
+                comment = "Left stick left"
+            elif key == "ctrl_right":
+                comment = "Left stick right"
         if key == "ctrl_jump" and spec.btn1_label:
             comment = spec.btn1_label
         elif key == "ctrl_button2" and spec.btn2_label:

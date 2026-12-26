@@ -1365,7 +1365,7 @@ class ArcadeLauncher:
             self.show_toast(f"Saved {self.active_entry.spec.effective_cfg_path}", COL_EMERALD)
             self.screen = SCREEN_DETAIL
         elif idx == 1:  # Reset Defaults
-            self.cfg_draft = GameConfig(actions=default_game_actions())
+            self.cfg_draft = GameConfig(actions=default_game_actions(self.active_entry.spec))
             self._pad_all_game_actions()
             self.cfg_warning = ""
             self.show_toast("Reset to defaults (save to apply).", COL_AMBER)

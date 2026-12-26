@@ -2,16 +2,18 @@
 
 A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803 / Hitachi HD63701**, and **MOS 6502 / Ricoh RP2A03**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **26** games (with **34** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **29** games (with **31** more pending):
 
-### Supported Games (26)
+### Supported Games (29)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
 | **Bagman** | `bagman.zip` | Valadon Automation 1982, Z80 @ 3.072 MHz, AY-3-8910 PSG + TI TMS5110A LPC speech, `224×256` `ROT270`, **60.61 Hz**, 15 files |
 | **Black Tiger** | `blktiger.zip` | US, Capcom 1987, banked Z80 main + Z80 sound + Intel D8751H protection MCU table, dual YM2203 OPN, `256×224` `ROT0`, **59.64 Hz**, 20 files |
+| **Choplifter (unprotected)** | `chplftb.zip` | Sega System 2 (`sys2row`) 1985, banked Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, 8255 PPI, 16 KB banked VRAM with rowscroll, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Commando** | `commando.zip` | World, Capcom 85605, 1985, Z80A main + Z80A sound, dual YM2203 OPN, `224×256` `ROT270`, **59.64 Hz**, 22 files |
 | **Contra** | `contra.zip` | US / Asia set 1, Konami GX633 1987, banked HD6309E/MC6809 main + MC6809 sound, dual K007121 video, K007452 math, stereo YM2151 OPM, `224×280` `ROT90`, **59.19 Hz**, 11 files |
+| **Crazy Climber** | `cclimber.zip` | US set 1, Nichibutsu 1980, opcode-encrypted Z80 @ 3.07 MHz, twin-stick controls, AY-3-8910 PSG + 4-bit R-2R DAC PCM voices, `256×224` `ROT0`, **60.00 Hz**, 16 files |
 | **Crazy Kong** | `ckong.zip` | Kyoei / Falcon, Nichibutsu *Crazy Climber* hardware, Z80 + AY-3-8910, **60.00 Hz**, 16 files |
 | **Crazy Kong Part II** | `ckongpt2.zip` | Falcon, Nichibutsu *Crazy Climber* hardware, improved colors & extra attract screen, **60.00 Hz**, 17 files |
 | **Do! Run Run** | `dorunrun.zip` | Universal 1984, dual Z80 @ 4.0 MHz, 4× SN76489A PSG, `240×192` `ROT0`, **59.66 Hz**, 12 files |
@@ -27,6 +29,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Mikie** | `mikie.zip` | World, Konami GX469 1984, MC6809E @ 1.536 MHz + Z80 sound, dual TI SN76489A PSG, `224×256` `ROT270`, **60.59 Hz**, 14 files |
 | **Pengo** | `pengo.zip` | Japan, Sega `315-5010` encrypted Z80, rev C, *Popcorn* soundtrack, `224×288` `ROT90`, **60.61 Hz**, 14 files |
 | **Phoenix** | `phoenix.zip` | Amstar 1980, Intel 8085A/8080 @ 2.75 MHz, dual-tilemap video, Matsushita MN6221AA melody IC + discrete noise/tone oscillators, `208×256` `ROT90`, **61.04 Hz**, 14 files |
+| **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 13 files |
 | **Psychic 5** | `psychic5.zip` | Japan, Jaleco / NMK 1987, Z80 main + Z80 sound, dual YM2203 OPN, 768-color Jaleco blend, `16×16`/`32×32` sprites, `224×256` `ROT270`, **54.00 Hz**, 10 files |
 | **Rally-X** | `rallyx.zip` | Namco 1980, Z80 @ 3.072 MHz, Namco 3-voice WSG + discrete `BANG` explosion circuit, `288×224` `ROT0`, **60.61 Hz**, 10 files |
 | **Splatterhouse** | `splatter.zip` | World SH3, Namco System 1 1988, triple MC6809E @ 1.54 MHz + HD63701V0 MCU, CUS117 MMU, CUS116/CUS123/CUS39 video, YM2151 OPM + Namco CUS30 stereo PSG + dual 8-bit DAC (3.3 kHz LPF), `288×224` `ROT180`, **60.61 Hz**, 30 files |
@@ -35,19 +38,16 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (34)
+### Pending Games (31)
 
-Grouped by hardware reuse against the current drivers and runtime (**9** direct reuse/trivial, **9** easy, **13** moderate, **3** hard / new 8-bit CPU architecture):
+Grouped by hardware reuse against the current drivers and runtime (**6** direct reuse/trivial, **9** easy, **13** moderate, **3** hard / new 8-bit CPU architecture):
 
-#### Tier 1 — Direct Board Reuse / Trivial (9)
+#### Tier 1 — Direct Board Reuse / Trivial (6)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
 | **Lode Runner** | `ldrun.zip` | Irem M62 1984, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
 | **Spelunker** | `spelunkr.zip` | Irem M62 1985, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
-| **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** | Reuses `wboy` (Sega System 1); unencrypted ROMs & board map |
-| **Choplifter (bootleg)** | `chplftb.zip` | Sega System 2 (bootleg) 1985, dual Z80 @ 4.00 MHz, dual SN76489A PSG, `512×224` `ROT0`, **60.10 Hz** | Reuses `wboy` (Sega System 1/2 base); tilemap/banking tweaks |
-| **Crazy Climber** | `cclimber.zip` | Nichibutsu 1980, Z80 @ 3.07 MHz, AY-3-8910A PSG + 4-bit R-2R DAC, `256×224` `ROT0`, **60.00 Hz** | Reuses `ckong` / `ckongpt2`; add 4-bit R-2R DAC & twin-stick input |
 | **Pac-Man** | `pacman.zip` | Namco / Midway 1980, Z80 @ 3.07 MHz, Namco 3-voice WSG, `288×224` `ROT90`, **60.61 Hz** | Reuses `pengo` (unencrypted Z80) + `rallyx` 3-voice WSG |
 | **Shao-lin's Road** | `shaolins.zip` | Konami 1985, MC6809E @ 1.54 MHz, dual SN76489A PSG, `256×224` `ROT90`, **60.61 Hz** | Reuses `mikie` (MC6809E + dual SN76489A, single CPU); video driver |
 | **Gun.Smoke** | `gunsmoke.zip` | Capcom 1985, dual Z80 @ 3.00 MHz, dual YM2203 OPN, `256×224` `ROT270`, **59.64 Hz** | Reuses `commando` (dual Z80 + dual YM2203 OPN); video driver |

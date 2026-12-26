@@ -1,0 +1,20 @@
+# Crazy Climber (US set 1) main Z80 extra entry points
+# 6 cooperative task entry points from table 0x0389
+0x0454 # task_tbl_0389[5]
+0x0572 # task_tbl_0389[4]
+0x1020 # task_tbl_0389[0]
+0x1390 # task_tbl_0389[1]
+0x1B40 # task_tbl_0389[2]
+0x2810 # task_tbl_0389[3]
+# Building/obstacle handlers from table 0x28A8 (dispatched via 0x82DC at 0x2862)
+0x2902 # tbl_28A8[0]
+0x2908 # tbl_28A8[1]
+0x290E # tbl_28A8[2]
+0x2C1A # tbl_28A8[10]
+0x2EEB # tbl_28A8[4]
+0x3380 # tbl_28A8[11]
+0x339A # tbl_28A8[3]
+0x3730 # tbl_28A8[5,6]
+0x38DB # tbl_28A8[7]
+0x3B66 # tbl_28A8[8]
+0x3E04 # tbl_28A8[9]
