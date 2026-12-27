@@ -312,7 +312,7 @@ def _detect_static_bank_z80(
         return None
 
     found_switch = False
-    for ins in reversed(recent_instrs[-12:]):
+    for ins in reversed(recent_instrs[-16:]):
         if not found_switch:
             if _is_bank_write_instr(ins, bank_write_port, bank_write_addr):
                 found_switch = True
@@ -320,7 +320,9 @@ def _detect_static_bank_z80(
             if ins.flow == "call" and ins.target is not None and ins.target in bank_helpers:
                 found_switch = True
                 continue
-            if ins.flow in ("call", "cond_call", "jump", "cond_jump", "rst", "ret", "cond_ret", "indirect_jump"):
+            if ins.flow in ("cond_jump", "cond_ret"):
+                continue
+            if ins.flow in ("call", "cond_call", "jump", "rst", "ret", "indirect_jump"):
                 return None
             continue
 
@@ -332,7 +334,9 @@ def _detect_static_bank_z80(
             return None
         if ins.op in ("XOR", "SUB") and ins.args == (("r", "A"),):
             return 0
-        if ins.flow in ("call", "cond_call", "jump", "cond_jump", "rst", "ret", "cond_ret", "indirect_jump"):
+        if ins.flow in ("cond_jump", "cond_ret"):
+            continue
+        if ins.flow in ("call", "cond_call", "jump", "rst", "ret", "indirect_jump"):
             return None
         if _modifies_a(ins):
             return None
@@ -392,7 +396,7 @@ def analyze_z80_banked(
 
     def record_cont_recent(next_key: int, hist: List[Instr]) -> None:
         if next_key not in cont_recent:
-            cont_recent[next_key] = list(hist[-12:])
+            cont_recent[next_key] = list(hist[-16:])
         else:
             cont_recent[next_key] = None
 
@@ -484,7 +488,7 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-12:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     break
@@ -495,10 +499,11 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-12:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     if rom_img.is_rom_key(next_key):
+                        record_cont_recent(next_key, recent)
                         enqueue(next_key, is_block_start=True)
                     break
 
@@ -508,7 +513,7 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-12:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     if fl == "call" and ins.target in nr_calls:
@@ -536,6 +541,7 @@ def analyze_z80_banked(
 
                 if fl == "cond_ret":
                     if rom_img.is_rom_key(next_key):
+                        record_cont_recent(next_key, recent)
                         enqueue(next_key, is_block_start=True)
                     break
 

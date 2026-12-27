@@ -6,6 +6,7 @@ zero-illegal-instruction verification, without hardcoding any game addresses.
 
 from __future__ import annotations
 
+from collections import deque
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from .analyze import analyze
@@ -57,7 +58,7 @@ def harvest_z80_entries(
     initial_seeds: Iterable[int] | None = None,
     rom_ranges: Tuple[Tuple[int, int], ...] | None = None,
     noreturn_calls: Iterable[int] | None = None,
-    max_rounds: int = 16,
+    max_rounds: int = 24,
 ) -> Dict[int, str]:
     """Iteratively discover new Z80 jump-table entries not already in `existing_entries`.
 
@@ -1312,7 +1313,7 @@ def harvest_z80_banked_entries(
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
     noreturn_calls: Iterable[int] | None = None,
-    max_rounds: int = 16,
+    max_rounds: int = 24,
 ) -> Dict[int, str]:
     """Iteratively discover new banked Z80 jump-table entries (24-bit keys).
 
@@ -1478,7 +1479,7 @@ def harvest_z80_banked_entries(
                     break
                 k0 = make_z80_key(ea, tbl_bank, rom_img.bank_start, rom_img.bank_end)
                 k1 = make_z80_key(ea1, tbl_bank, rom_img.bank_start, rom_img.bank_end)
-                if k0 in code_keys or k1 in code_keys:
+                if k0 in code_keys or k1 in code_keys or k0 in seen_tbl or k1 in seen_tbl:
                     break
                 val = rom_img.read16_le(ea, tbl_bank)
                 if val == 0x0000 and allow_null_slots:
@@ -1497,8 +1498,10 @@ def harvest_z80_banked_entries(
                             continue
                     break
                 tkey = resolve_ptr(val, tgt_bank)
-                if tkey is None or tkey in seen_tbl:
+                if tkey is None:
                     break
+                if tkey in seen_tbl:
+                    continue
                 if tkey in code_keys and tkey not in res.instructions:
                     break
                 if not quick_clean(tkey) or not full_clean(tkey, disallow_ext=disallow_ext):
@@ -1625,6 +1628,7 @@ def harvest_z80_banked_entries(
                             cur_bank,
                             cur_bank,
                             f"auto {mode} table 0x{tbl_opt:04X} via helper 0x{ins.target:04X} at {fmt_z80_key(k)}",
+                            max_ent=64,
                             disallow_ext=True,
                         )
 
@@ -1755,6 +1759,299 @@ def harvest_z80_banked_entries(
                                 discovered[tkey] = all_entries[tkey]
                                 added_round += 1
 
+        # Build intra-procedural block map and linear instruction helpers for Patterns 6-8
+        blk_map: Dict[int, List[Z80Instr]] = dict(res.blocks)
+
+        def lin_prev(k: int, n: int = 8) -> List[Z80Instr]:
+            pidx = key_pos.get(k)
+            if pidx is None:
+                return []
+            cb, cur_end = split_z80_key(k)
+            out: List[Z80Instr] = []
+            for j in range(pidx - 1, max(-1, pidx - n - 1), -1):
+                ck = sorted_keys[j]
+                b2, _ = split_z80_key(ck)
+                if b2 != cb:
+                    break
+                pi = res.instructions[ck]
+                if ((pi.pc + pi.size) & 0xFFFF) != cur_end:
+                    break
+                out.append(pi)
+                cur_end = pi.pc
+            out.reverse()
+            return out
+
+        def lin_next(k: int, n: int = 8) -> List[Z80Instr]:
+            pidx = key_pos.get(k)
+            if pidx is None:
+                return []
+            cb, p0 = split_z80_key(k)
+            cur = (p0 + res.instructions[k].size) & 0xFFFF
+            out: List[Z80Instr] = []
+            for j in range(pidx + 1, min(len(sorted_keys), pidx + n + 1)):
+                ck = sorted_keys[j]
+                b2, p2 = split_z80_key(ck)
+                if b2 != cb or p2 != cur:
+                    break
+                pi = res.instructions[ck]
+                out.append(pi)
+                cur = (pi.pc + pi.size) & 0xFFFF
+            return out
+
+        # 6) Skip-return helpers (`POP HL; (INC HL)*k; JP (HL)`)
+        preds: Dict[int, Set[int]] = {}
+        for sk, blk in res.blocks:
+            b, _ = split_z80_key(sk)
+            if not blk:
+                continue
+            last = blk[-1]
+            nxt = (last.pc + last.size) & 0xFFFF
+            if last.flow in ("jump", "cond_jump") and last.target is not None:
+                tk = resolve_ptr(last.target, b)
+                if tk is not None:
+                    preds.setdefault(tk, set()).add(sk)
+            if last.flow in ("fallthrough", "cond_jump", "cond_ret", "call", "cond_call", "rst", "halt"):
+                nk = make_z80_key(nxt, b, rom_img.bank_start, rom_img.bank_end)
+                if nk in blk_map:
+                    preds.setdefault(nk, set()).add(sk)
+
+        skip_blocks: Dict[int, int] = {}
+        for sk, blk in res.blocks:
+            if (
+                len(blk) >= 3
+                and len(blk) - 2 <= 6
+                and blk[0].mnemonic == "POP HL"
+                and blk[-1].mnemonic == "JP (HL)"
+                and all(i.mnemonic == "INC HL" for i in blk[1:-1])
+            ):
+                skip_blocks[sk] = len(blk) - 2
+
+        if skip_blocks:
+            skip_reach: Dict[int, int] = dict(skip_blocks)
+            sq_skip: deque[int] = deque(skip_blocks.keys())
+            while sq_skip:
+                cur_sk = sq_skip.popleft()
+                koff = skip_reach[cur_sk]
+                for pr in preds.get(cur_sk, ()):
+                    if pr not in skip_reach:
+                        skip_reach[pr] = koff
+                        sq_skip.append(pr)
+
+            for k, ins in res.instructions.items():
+                if ins.flow in ("call", "cond_call") and ins.target is not None:
+                    cb, _ = split_z80_key(k)
+                    tk = resolve_ptr(ins.target, cb)
+                    if tk in skip_reach:
+                        koff = skip_reach[tk]
+                        ret_pc = (ins.pc + ins.size + koff) & 0xFFFF
+                        rk = make_z80_key(ret_pc, cb, rom_img.bank_start, rom_img.bank_end)
+                        if (
+                            rom_img.is_rom_key(rk)
+                            and rk not in all_entries
+                            and quick_clean(rk)
+                            and full_clean(rk, disallow_ext=True)
+                        ):
+                            all_entries[rk] = f"auto skip-ret +{koff} after {fmt_z80_key(k)}"
+                            discovered[rk] = all_entries[rk]
+                            added_round += 1
+
+        # 7) Cooperative task-spawn `BC` entry-pointer helper
+        #    (`PUSH BC; ...; POP BC; LD (HL),C; INC HL; LD (HL),B`)
+        bc_spawners: Set[int] = set()
+        for sk, blk in res.blocks:
+            b, p = split_z80_key(sk)
+            if b != 0 or rom_img.is_banked_addr(p):
+                continue
+            cur_p = p
+            seq: List[str] = []
+            for _ in range(16):
+                ins_s = res.instructions.get(cur_p)
+                if ins_s is None:
+                    break
+                seq.append(ins_s.mnemonic)
+                if ins_s.flow in ("ret", "jump", "indirect_jump"):
+                    break
+                cur_p = (cur_p + ins_s.size) & 0xFFFF
+            if "PUSH BC" in seq and "POP BC" in seq and "LD (HL),C" in seq and "LD (HL),B" in seq:
+                bc_spawners.add(sk)
+
+        if bc_spawners:
+            for sk, blk in res.blocks:
+                cb, _ = split_z80_key(sk)
+                for idx, ins in enumerate(blk):
+                    if ins.flow in ("call", "cond_call") and ins.target in bc_spawners:
+                        k_call = make_z80_key(ins.pc, cb, rom_img.bank_start, rom_img.bank_end)
+                        win_bc = list(blk[max(0, idx - 8) : idx])
+                        if len(win_bc) < 8:
+                            win_bc = lin_prev(k_call, 8)
+                        for pi in reversed(win_bc):
+                            v = _z80_ld16_imm(pi, "BC")
+                            if v is not None:
+                                tk = resolve_ptr(v, cb)
+                                if (
+                                    tk is not None
+                                    and tk not in all_entries
+                                    and quick_clean(tk)
+                                    and full_clean(tk, disallow_ext=True)
+                                ):
+                                    all_entries[tk] = f"auto task BC ptr via {fmt_z80_key(k_call)}"
+                                    discovered[tk] = all_entries[tk]
+                                    added_round += 1
+                                break
+
+        # 8) 5-byte Animation/AI Script Engine walker
+        #    (Capcom `(IX+30..31)` / 0x00=call, 0xFF=goto, 0xFE=end)
+        script_disps: Set[int] = set()
+        resume_plus3: Set[int] = set()
+        resume_plus5: Set[int] = set()
+        for sk, blk in res.blocks:
+            cb, _ = split_z80_key(sk)
+            for idx in range(len(blk) - 2):
+                if (
+                    blk[idx].mnemonic == "LD (IX+30),L"
+                    and blk[idx + 1].mnemonic == "LD (IX+31),H"
+                    and blk[idx + 2].mnemonic == "LD A,(HL)"
+                ):
+                    script_disps.add(make_z80_key(blk[idx].pc, cb, rom_img.bank_start, rom_img.bank_end))
+                    if idx == 0:
+                        script_disps.add(sk)
+            mnems = [i.mnemonic for i in blk]
+            if "LD L,(IX+30)" in mnems and "LD H,(IX+31)" in mnems:
+                if mnems.count("INC HL") == 3:
+                    resume_plus3.add(sk)
+                if "LD DE,0x0005" in mnems and "ADD HL,DE" in mnems:
+                    resume_plus5.add(sk)
+
+        if script_disps:
+            script_seeds: Set[Tuple[int, int]] = set()
+            for k, ins in res.instructions.items():
+                cb, _ = split_z80_key(k)
+                if ins.flow in ("jump", "cond_jump", "call", "cond_call") and ins.target is not None:
+                    tk = resolve_ptr(ins.target, cb)
+                    if tk in script_disps:
+                        for pi in reversed(lin_prev(k, 6)):
+                            v = _z80_ld16_imm(pi, "HL")
+                            if v is not None:
+                                if rom_img.is_rom_addr(v, cb):
+                                    script_seeds.add((cb, v))
+                                break
+                elif ins.mnemonic == "LDIR":
+                    prevs = lin_prev(k, 6)
+                    nexts = lin_next(k, 10)
+                    hl_val = next(
+                        (_z80_ld16_imm(p, "HL") for p in reversed(prevs) if _z80_ld16_imm(p, "HL") is not None),
+                        None,
+                    )
+                    bc_val = next(
+                        (_z80_ld16_imm(p, "BC") for p in reversed(prevs) if _z80_ld16_imm(p, "BC") is not None),
+                        None,
+                    )
+                    touches_ix = any("IX" in p.mnemonic for p in (prevs + nexts))
+                    if (
+                        touches_ix
+                        and hl_val is not None
+                        and bc_val in (32, 48)
+                        and rom_img.is_rom_addr(hl_val, cb)
+                    ):
+                        # Entity templates store `script_start - 5` (first tick adds 5).
+                        for off in (28, 30):
+                            sp = (rom_img.read16_le((hl_val + off) & 0xFFFF, cb) + 5) & 0xFFFF
+                            if (
+                                rom_img.is_rom_addr(sp, cb)
+                                and rom_img.is_banked_addr(sp) == rom_img.is_banked_addr(hl_val)
+                            ):
+                                script_seeds.add((cb, sp))
+                elif ins.mnemonic in ("LD (IX+31),H", "LD (IX+29),H", "LD (IY+31),H", "LD (IY+29),H"):
+                    for pi in reversed(lin_prev(k, 6)):
+                        v = _z80_ld16_imm(pi, "HL")
+                        if v is not None:
+                            sp = (v + 5) & 0xFFFF
+                            if (
+                                rom_img.is_rom_addr(sp, cb)
+                                and rom_img.is_banked_addr(sp) == rom_img.is_banked_addr(v)
+                            ):
+                                script_seeds.add((cb, sp))
+                            break
+
+            def reaches_resume(tk: int) -> Tuple[bool, bool]:
+                seen_r: Set[int] = set()
+                rq: deque[int] = deque([tk])
+                r3 = False
+                r5 = False
+                while rq and len(seen_r) < 40:
+                    cur_r = rq.popleft()
+                    if cur_r in seen_r:
+                        continue
+                    seen_r.add(cur_r)
+                    if cur_r in resume_plus3:
+                        r3 = True
+                    if cur_r in resume_plus5:
+                        r5 = True
+                    blk_r = blk_map.get(cur_r)
+                    if not blk_r:
+                        continue
+                    b_r, _ = split_z80_key(cur_r)
+                    last_r = blk_r[-1]
+                    nxt_r = (last_r.pc + last_r.size) & 0xFFFF
+                    if last_r.flow in ("jump", "cond_jump") and last_r.target is not None:
+                        nt = resolve_ptr(last_r.target, b_r)
+                        if nt is not None:
+                            rq.append(nt)
+                    if last_r.flow in ("fallthrough", "cond_jump", "cond_ret", "call", "cond_call"):
+                        nk = make_z80_key(nxt_r, b_r, rom_img.bank_start, rom_img.bank_end)
+                        if nk in blk_map:
+                            rq.append(nk)
+                return r3, r5
+
+            vis_sc: Set[Tuple[int, int]] = set()
+            sq: deque[Tuple[int, int]] = deque(script_seeds)
+            while sq:
+                sb, sp = sq.popleft()
+                if (sb, sp) in vis_sc or not rom_img.is_rom_addr(sp, sb):
+                    continue
+                if make_z80_key(sp, sb, rom_img.bank_start, rom_img.bank_end) in code_keys:
+                    continue
+                vis_sc.add((sb, sp))
+                op = rom_img.read8(sp, sb)
+                if op == 0xFE:
+                    continue
+                elif op == 0xFF:
+                    nxt = rom_img.read16_le((sp + 1) & 0xFFFF, sb)
+                    if rom_img.is_rom_addr(nxt, sb):
+                        sq.append((sb, nxt))
+                elif op == 0x00:
+                    tgt = rom_img.read16_le((sp + 1) & 0xFFFF, sb)
+                    ck = resolve_ptr(tgt, sb)
+                    if ck is not None:
+                        if ck not in all_entries and quick_clean(ck) and full_clean(ck, disallow_ext=True):
+                            sp_key = make_z80_key(sp, sb, rom_img.bank_start, rom_img.bank_end)
+                            all_entries[ck] = f"auto script 0x00 from {fmt_z80_key(sp_key)}"
+                            discovered[ck] = all_entries[ck]
+                            added_round += 1
+                        if ck in blk_map:
+                            r3, r5 = reaches_resume(ck)
+                            if r3:
+                                n3 = (sp + 3) & 0xFFFF
+                                if (
+                                    rom_img.is_banked_addr(sp) == rom_img.is_banked_addr(n3)
+                                    and rom_img.is_rom_addr(n3, sb)
+                                ):
+                                    sq.append((sb, n3))
+                            if r5:
+                                n5 = (sp + 5) & 0xFFFF
+                                if (
+                                    rom_img.is_banked_addr(sp) == rom_img.is_banked_addr(n5)
+                                    and rom_img.is_rom_addr(n5, sb)
+                                ):
+                                    sq.append((sb, n5))
+                else:
+                    nxt = (sp + 5) & 0xFFFF
+                    if (
+                        rom_img.is_banked_addr(sp) == rom_img.is_banked_addr(nxt)
+                        and rom_img.is_rom_addr(nxt, sb)
+                    ):
+                        sq.append((sb, nxt))
+
         if added_round == 0:
             break
 
@@ -1813,7 +2110,7 @@ def harvest_m6502_entries(
     *,
     rom_base: int = 0x8000,
     noreturn_calls: Iterable[int] | None = None,
-    max_rounds: int = 16,
+    max_rounds: int = 24,
 ) -> Dict[int, str]:
     """Iteratively discover new MOS 6502 jump-table entries not already in `existing_entries`.
 
