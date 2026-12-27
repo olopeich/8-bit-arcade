@@ -13,6 +13,8 @@ from .m6502_analyze import analyze_m6502
 from .m6502_dec import M6502Instr, decode_m6502
 from .m6809_analyze import M6809RomImage, analyze_m6809, fmt_key, make_key, split_key
 from .m6809_dec import decode_m6809
+from .s2650_analyze import analyze_s2650
+from .s2650_dec import AMSK as S2650_AMSK, PAGE as S2650_PAGE, PMSK as S2650_PMSK, decode_s2650
 from .z80_banked_analyze import (
     Z80RomImage,
     analyze_z80_banked,
@@ -506,6 +508,7 @@ def harvest_z80_entries(
     return discovered
 
 
+
 # ---------------------------------------------------------------------------
 # Motorola MC6809 automatic jump-table harvester
 # ---------------------------------------------------------------------------
@@ -891,6 +894,7 @@ def _harvest_m6809_mmu_entries(
             break
 
     return discovered
+
 
 
 def harvest_m6809_entries(
@@ -1290,6 +1294,7 @@ def harvest_m6809_entries(
                 all_entries[tk] = discovered[tk]
 
     return discovered
+
 
 
 # ---------------------------------------------------------------------------
@@ -1788,6 +1793,7 @@ def harvest_z80_banked_entries(
     return discovered
 
 
+
 # ---------------------------------------------------------------------------
 # MOS 6502 / Ricoh RP2A03 automatic jump-table harvester
 # ---------------------------------------------------------------------------
@@ -2122,3 +2128,128 @@ def harvest_m6502_entries(
                 all_entries[addr] = discovered[addr]
 
     return discovered
+
+
+# ---------------------------------------------------------------------------
+# Signetics 2650 automatic jump-table harvester
+# ---------------------------------------------------------------------------
+
+def harvest_s2650_entries(
+    rom: bytes,
+    existing_entries: Dict[int, str],
+    *,
+    rom_ranges: Tuple[Tuple[int, int], ...] | None = None,
+    initial_seeds: Iterable[int] = (0x0000,),
+    max_rounds: int = 12,
+) -> Dict[int, str]:
+    """Iteratively discover new S2650 jump-table entries (BXA/BSXA & indirect tables)."""
+    if rom_ranges is None:
+        ranges: Tuple[Tuple[int, int], ...] = ((0x0000, min(len(rom), 0x8000)),)
+    else:
+        ranges = rom_ranges
+
+    def in_rom(addr: int) -> bool:
+        a = addr & S2650_AMSK
+        return any(lo <= a < hi for lo, hi in ranges)
+
+    all_entries: Dict[int, str] = {a & S2650_AMSK: c for a, c in existing_entries.items() if in_rom(a)}
+    discovered: Dict[int, str] = {}
+    base_res = analyze_s2650(
+        rom,
+        rom_ranges=ranges,
+        extra_entries=sorted(all_entries.keys()),
+        initial_seeds=initial_seeds,
+    )
+    base_illeg = {ins.addr for ins in base_res.illegal_sites}
+
+    def full_clean(addr: int) -> bool:
+        a = addr & S2650_AMSK
+        if not in_rom(a):
+            return False
+        r = analyze_s2650(rom, rom_ranges=ranges, extra_entries=[a], initial_seeds=[a])
+        return len(r.illegal_sites) == 0 and len(r.instructions) > 0
+
+    for _ in range(max_rounds):
+        res = analyze_s2650(
+            rom,
+            rom_ranges=ranges,
+            extra_entries=sorted(all_entries.keys()),
+            initial_seeds=initial_seeds,
+        )
+        added_round = 0
+
+        for ins in res.indirect_sites:
+            if ins.target is None:
+                continue
+            base = ins.target & S2650_AMSK
+            if not in_rom(base):
+                continue
+
+            # Direct BXA/BSXA instruction table (e.g., BCTA/BSTA 3-byte slots or BCTR/BSTR 2-byte slots)
+            if ins.mnemonic in ("BXA", "BSXA") and not ins.indirect:
+                # Try 3-byte branch-table slots first
+                pos = base
+                count = 0
+                while count < 64 and in_rom(pos) and in_rom(pos + 2):
+                    slot = decode_s2650(rom, pos)
+                    if slot.opcode in (0x1F, 0x3F) and slot.target is not None and not slot.indirect and in_rom(slot.target):
+                        if pos not in all_entries and full_clean(pos):
+                            all_entries[pos] = f"auto {ins.mnemonic} slot via 0x{ins.addr:04X}"
+                            discovered[pos] = all_entries[pos]
+                            added_round += 1
+                        pos = (pos & S2650_PAGE) | ((pos + 3) & S2650_PMSK)
+                        count += 1
+                    else:
+                        break
+                if count == 0:
+                    # Try 2-byte relative branch-table slots
+                    pos = base
+                    while count < 64 and in_rom(pos) and in_rom(pos + 1):
+                        slot = decode_s2650(rom, pos)
+                        if slot.opcode in (0x1B, 0x3B) and slot.target is not None and not slot.indirect and in_rom(slot.target):
+                            if pos not in all_entries and full_clean(pos):
+                                all_entries[pos] = f"auto {ins.mnemonic} rel-slot via 0x{ins.addr:04X}"
+                                discovered[pos] = all_entries[pos]
+                                added_round += 1
+                            pos = (pos & S2650_PAGE) | ((pos + 2) & S2650_PMSK)
+                            count += 1
+                        else:
+                            break
+            elif ins.indirect:
+                # Single indirect pointer in ROM (e.g. BCTA @ptr / BSTA @ptr)
+                if in_rom(base) and in_rom((base & S2650_PAGE) | ((base + 1) & S2650_PMSK)):
+                    hi = rom[base]
+                    lo = rom[(base & S2650_PAGE) | ((base + 1) & S2650_PMSK)]
+                    tgt = ((hi << 8) | lo) & S2650_AMSK
+                    if (hi & 0x80) == 0 and in_rom(tgt) and tgt not in all_entries and full_clean(tgt):
+                        all_entries[tgt] = f"auto ind ptr @0x{base:04X} via 0x{ins.addr:04X}"
+                        discovered[tgt] = all_entries[tgt]
+                        added_round += 1
+
+        if added_round == 0:
+            break
+
+    if discovered:
+        check = analyze_s2650(
+            rom,
+            rom_ranges=ranges,
+            extra_entries=sorted(all_entries.keys()),
+            initial_seeds=initial_seeds,
+        )
+        new_illeg = {ins.addr for ins in check.illegal_sites} - base_illeg
+        if new_illeg:
+            for addr in list(discovered.keys()):
+                del all_entries[addr]
+                r = analyze_s2650(
+                    rom,
+                    rom_ranges=ranges,
+                    extra_entries=sorted(all_entries.keys()),
+                    initial_seeds=initial_seeds,
+                )
+                if not ({ins.addr for ins in r.illegal_sites} - base_illeg):
+                    del discovered[addr]
+                    break
+                all_entries[addr] = discovered[addr]
+
+    return discovered
+

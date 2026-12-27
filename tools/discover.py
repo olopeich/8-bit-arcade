@@ -39,6 +39,7 @@ from tools.games import GAMES, GameSpec, get_game_spec
 from tools.harvest import (
     harvest_m6502_entries,
     harvest_m6809_entries,
+    harvest_s2650_entries,
     harvest_z80_banked_entries,
     harvest_z80_entries,
 )
@@ -52,6 +53,8 @@ from tools.m6809_analyze import (
 from tools.m6809_transpile import list_m6809_gen_units, transpile_m6809, write_m6809_report
 from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
 from tools.m6502_transpile import transpile_m6502, write_m6502_report
+from tools.s2650_analyze import analyze_s2650, merge_missing_into_extra_s2650
+from tools.s2650_transpile import transpile_s2650, write_s2650_report
 from tools.romload import RomLoadError
 from tools.transpile import (
     list_z80_gen_units,
@@ -190,6 +193,18 @@ def build_test_boot(
             (Path("common/config.c"),       ["-std=c11", "-O2", "-Wall", "-Wextra"]),
             (Path("common/test_boot.c"),    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ]
+    elif spec.cpu == "s2650":
+        units = [
+            (out_dir / "s2650_gen.c",         ["-std=c11", "-O1", "-w"]),
+            (Path("common/s2650rt.c"),        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/cpu_host_s2650.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/config.c"),         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+            (Path("common/test_boot.c"),      ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ]
+        if spec.sub_cpu == "s2650":
+            units.append((out_dir / "s2650_sub_gen.c", ["-std=c11", "-O1", "-w"]))
+        if spec.sound_cpu == "s2650":
+            units.append((out_dir / "s2650_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     else:
         units = _collect_tb_z80_shards("z80_gen")
         units.extend([
@@ -365,6 +380,41 @@ def main(argv: list[str] | None = None) -> int:
 
             pct = (100.0 * res_65.covered_bytes / res_65.total_rom_bytes) if res_65.total_rom_bytes else 0.0
             print(f"[ITER {it:2d}] extra={len(extra_addrs)} | instrs={len(res_65.instructions)} | blocks={len(res_65.blocks)} | cov={pct:.2f}% | ind={len(res_65.indirect_sites)} | ileg={len(res_65.illegal_sites)}")
+        elif spec.cpu == "s2650":
+            ranges = spec.rom_ranges or ((0x0000, min(len(main_rom), 0x8000)),)
+            added, addrs = merge_missing_into_extra_s2650(missing_path, extra_path, ranges, clear_missing=True)
+            if added > 0:
+                print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(f"0x{a:04X}" for a in addrs))
+            extra_map_s = {
+                a: c for a, c in load_addr_file(extra_path)
+                if any(lo <= a < hi for lo, hi in ranges)
+            } if extra_path.exists() else {}
+            if not args.no_harvest and (it == 1 or added > 0):
+                new_map_s = harvest_s2650_entries(
+                    main_rom, extra_map_s, rom_ranges=ranges, initial_seeds=spec.initial_seeds
+                )
+                if new_map_s:
+                    extra_map_s.update(new_map_s)
+                    save_extra_entries(extra_path, extra_map_s)
+                    print(f"[ITER {it:2d}] Harvested +{len(new_map_s)} static jump-table entries")
+            extra_addrs = sorted(extra_map_s.keys())
+            res_s = analyze_s2650(
+                main_rom, rom_ranges=ranges, extra_entries=extra_addrs, initial_seeds=spec.initial_seeds
+            )
+            transpile_s2650(res_s, out_dir=out_dir, prefix="s2650_gen", func_name="game_s2650_run")
+            write_s2650_report(res_s, out_dir / "analysis_report.txt", title=spec.title)
+            obj_dir.mkdir(parents=True, exist_ok=True)
+            (obj_dir / "extra_used.sha1").write_text(f"s2650-v1|{sha1_file(extra_path)}\n", encoding="utf-8")
+
+            if spec.sub_cpu == "s2650":
+                ensure_sub_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
+            if spec.sound_cpu == "s2650":
+                ensure_sound_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
+
+            build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
+
+            pct = (100.0 * res_s.covered_bytes / res_s.total_rom_bytes) if res_s.total_rom_bytes else 0.0
+            print(f"[ITER {it:2d}] extra={len(extra_addrs)} | instrs={len(res_s.instructions)} | blocks={len(res_s.blocks)} | cov={pct:.2f}% | ind={len(res_s.indirect_sites)} | ileg={len(res_s.illegal_sites)}")
         elif spec.cpu == "z80" and spec.bank_layout:
             assert rom_img_z80 is not None
             added, addrs = merge_missing_into_extra_24_z80(missing_path, extra_path, rom_img_z80, clear_missing=True)

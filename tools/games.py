@@ -2370,7 +2370,176 @@ CHPLFTB_SPEC = GameSpec(
 
 GAMES[CHPLFTB_SPEC.id] = CHPLFTB_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC]
+# Bomb Jack (Tehkan 1984, dual Z80 + 3x AY-3-8910) — MAME ROM_START( bombjack )
+BOMBJACK_SPEC = GameSpec(
+    id="bombjack",
+    title="Bomb Jack (Tehkan 1984)",
+    zip_name="bombjack.zip",
+    rom_dir="rom/bombjack",
+    extra_entries="games/bombjack/extra_entries.txt",
+    missing_file="faltantes_bombjack.txt",
+    state_file="resume_bombjack.bin",
+    exe_name="games/bombjack.exe",
+    cfg_path="games/bombjack/bombjack.cfg",
+    display_name="Bomb Jack",
+    set_name="bombjack",
+    year=1984,
+    manufacturer="Tehkan",
+    hardware="Dual Z80 + 3x AY-3-8910",
+    directions=8,
+    num_buttons=1,
+    btn1_label="Jump",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0066, 0x1000, 0x2000, 0x3000, 0x4000, 0x5000),
+    sound_cpu="z80",
+    sound_extra_entries="games/bombjack/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0020}),
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":  0x8000,  # 32 KB flat Z80 code ROM at 0x0000-0x7FFF
+        "maindata": 0x2000,  # 8 KB read-only data ROM (13.1r) mapped at 0xC000-0xDFFF
+        "audiocpu": 0x2000,  # 8 KB Z80 sound ROM (01_h03t.bin) at 0x0000-0x1FFF
+        "fgtiles":  0x3000,  # 12 KB 8x8 3-bpp foreground tiles (512 tiles)
+        "bgtiles":  0x6000,  # 24 KB 16x16 3-bpp background tiles (256 tiles)
+        "sprites":  0x6000,  # 24 KB 16x16/32x32 3-bpp sprites
+        "bgmaps":   0x2000,  # 8 KB background tilemap ROM (4 KB reloaded at 0x1000)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("09_j01b.bin", 0x0000, 0x2000, 0xC668DC30, "51dd6a2688b42e9f28f0882bd76f75be7ec3222a"),
+            RomEntry("10_l01b.bin", 0x2000, 0x2000, 0x52A1E5FB, "e1cdc4b4efbc6c7a1e4fa65019486617f2acba1b"),
+            RomEntry("11_m01b.bin", 0x4000, 0x2000, 0xB68A062A, "43bae56494ac0202aaa8f1ed5c1ed1bff775b2b8"),
+            RomEntry("12_n01b.bin", 0x6000, 0x2000, 0x1D3ECEE5, "8b3c49e21ea4952cae7042890d1be2115f7d6fda"),
+        ],
+        "maindata": [
+            RomEntry("13.1r",       0x0000, 0x2000, 0x70E0244D, "67654155e42821ea78a655f869fb81c8d6387f63"),
+        ],
+        "audiocpu": [
+            RomEntry("01_h03t.bin", 0x0000, 0x2000, 0x8407917D, "318face9f7a7ab6c7eeac773995040425e780aaf"),
+        ],
+        "fgtiles": [
+            RomEntry("03_e08t.bin", 0x0000, 0x1000, 0x9F0470D5, "94ef52ef47b4399a03528fe3efeac9c1d6983446"),
+            RomEntry("04_h08t.bin", 0x1000, 0x1000, 0x81EC12E6, "e29ba193f21aa898499187603b25d2e226a07c7b"),
+            RomEntry("05_k08t.bin", 0x2000, 0x1000, 0xE87EC8B1, "a66808ef2d62fca2854396898b86bac9be5f17a3"),
+        ],
+        "bgtiles": [
+            RomEntry("06_l08t.bin", 0x0000, 0x2000, 0x51EEBD89, "515128a3971fcb97b60c5b6bdd2b03026aec1921"),
+            RomEntry("07_n08t.bin", 0x2000, 0x2000, 0x9DD98E9D, "6db6006a6e20ff7c243d88293ca53681c4703ea5"),
+            RomEntry("08_r08t.bin", 0x4000, 0x2000, 0x3155EE7D, "e7897dca4c145f10b7d975b8ef0e4d8aa9354c25"),
+        ],
+        "sprites": [
+            RomEntry("16_m07b.bin", 0x0000, 0x2000, 0x94694097, "de71bcd67f97d05527f2504fc8430be333fb9ec2"),
+            RomEntry("15_l07b.bin", 0x2000, 0x2000, 0x013F58F2, "20c64593ab9fcb04cefbce0cd5d17ce3ff26441b"),
+            RomEntry("14_j07b.bin", 0x4000, 0x2000, 0x101C858D, "ed1746c15cdb04fae888601d940183d5c7702282"),
+        ],
+        "bgmaps": [
+            RomEntry("02_p04t.bin", 0x0000, 0x1000, 0x398D4A02, "ac18a8219f99ba9178b96c9564de3978e39c59fd", reload_offset=0x1000),
+        ],
+    },
+    c_units=[
+        ("games/bombjack/ay8910.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bombjack/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bombjack/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bombjack/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/bombjack/game_bombjack.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/bombjack"],
+)
+
+GAMES[BOMBJACK_SPEC.id] = BOMBJACK_SPEC
+
+# Hunchback (set 1, Century CVS, 1983) — MAME ROM_START( hunchbak )
+def _cvs_staggered(base: int) -> Tuple[Tuple[int, int, int], ...]:
+    return (
+        (0x0000, 0x0000 + base, 0x0400),
+        (0x0400, 0x2000 + base, 0x0400),
+        (0x0800, 0x4000 + base, 0x0400),
+        (0x0C00, 0x6000 + base, 0x0400),
+    )
+
+
+HUNCHBAK_SPEC = GameSpec(
+    id="hunchbak",
+    title="Hunchback (set 1)",
+    zip_name="hunchbak.zip",
+    rom_dir="rom/hunchbak",
+    extra_entries="games/hunchbak/extra_entries.txt",
+    missing_file="faltantes_hunchbak.txt",
+    state_file="resume_hunchbak.bin",
+    exe_name="games/hunchbak.exe",
+    cfg_path="games/hunchbak/hunchbak.cfg",
+    display_name="Hunchback",
+    set_name="hunchbak",
+    year=1983,
+    manufacturer="Century Electronics",
+    hardware="3x S2650 + 3x S2636 + TMS5100",
+    cpu="s2650",
+    sound_cpu="s2650",
+    sound_extra_entries="games/hunchbak/sound_extra_entries.txt",
+    sound_missing_file="faltantes_hunchbak_snd.txt",
+    sound_initial_seeds=(0x0000, 0x0003),
+    sub_cpu="s2650",
+    sub_extra_entries="games/hunchbak/sub_extra_entries.txt",
+    sub_missing_file="faltantes_hunchbak_sub.txt",
+    initial_seeds=(0x0000, 0x0003),
+    rom_ranges=((0x0000, 0x1400), (0x2000, 0x3400), (0x4000, 0x5400), (0x6000, 0x7400)),
+    directions=2,
+    num_buttons=1,
+    btn1_label="Jump",
+    has_difficulty=False,
+    has_overclock=False,
+    region_sizes={
+        "maincpu": 0x8000,
+        "audiocpu": 0x1000,
+        "speechcpu": 0x0800,
+        "speechdata": 0x0800,
+        "tiles": 0x1800,
+        "proms": 0x0820,
+    },
+    roms={
+        "maincpu": [
+            RomEntry("hb-gp1.bin", 0x0000, 0x1000, 0xAF801D54, "68e31561e98f7e2caa337dd764941d08f075b559", chunks=_cvs_staggered(0x0000)),
+            RomEntry("hb-gp2.bin", 0x0400, 0x1000, 0xB448CC8E, "ed94f662c0e08a3a0aca073fbec29ae1fbd0328e", chunks=_cvs_staggered(0x0400)),
+            RomEntry("hb-gp3.bin", 0x0800, 0x1000, 0x57C6EA7B, "8c3ba01ab1917a8c24180ed1c0011dbfed36d406", chunks=_cvs_staggered(0x0800)),
+            RomEntry("hb-gp4.bin", 0x0C00, 0x1000, 0x7F91287B, "9383d885c142417de73879905cbce272ba9514c7", chunks=_cvs_staggered(0x0C00)),
+            RomEntry("hb-gp5.bin", 0x1000, 0x1000, 0x1DD5755C, "b1e158d52bd9a238e3e32ed3024e495df2292dcb", chunks=_cvs_staggered(0x1000)),
+        ],
+        "audiocpu": [
+            RomEntry("6c.sdp1", 0x0000, 0x1000, 0xF9BA2854, "d041198e2e8b8c3e668bd1610310f8d25c5b1119"),
+        ],
+        "speechcpu": [
+            RomEntry("5b.bin", 0x0000, 0x0800, 0xF055A624, "5dfe89d7271092e665cdd5cd59d15a2b70f92f43"),
+        ],
+        "speechdata": [
+            RomEntry("8a.sp1", 0x0000, 0x0800, 0xED1CD201, "6cc3842dda1bfddc06ffb436c55d14276286bd67"),
+        ],
+        "tiles": [
+            RomEntry("11a.cp1", 0x0000, 0x0800, 0xF256B047, "02d79882bad37ffdd58ef478e2658a1369c32ebc"),
+            RomEntry("10a.cp2", 0x0800, 0x0800, 0xB870C64F, "ce4f8de87568782ce02bba754edff85df7f5c393"),
+            RomEntry("9a.cp3",  0x1000, 0x0800, 0x9A7DAB88, "cd39a9d4f982a7f49c478db1408d7e07335f2ddc"),
+        ],
+        "proms": [
+            RomEntry("82s185.10h", 0x0000, 0x0800, 0xC205BCA6, "ec9bd220e75f7b067ede6139763ef8aca0fb7a29"),
+            RomEntry("82s123.10k", 0x0800, 0x0020, 0xB5221CEC, "71d9830b33b1a8140b0fe1a2ba8024ba8e6e48e0"),
+        ],
+    },
+    c_units=[
+        ("games/hunchbak/s2636.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbak/tms5100.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbak/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbak/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbak/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/hunchbak/game_hunchbak.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/hunchbak"],
+)
+
+GAMES[HUNCHBAK_SPEC.id] = HUNCHBAK_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

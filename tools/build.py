@@ -26,6 +26,7 @@ from tools.games import GAME_ORDER, GAMES, GameSpec, get_game_spec
 from tools.harvest import (
     harvest_m6502_entries,
     harvest_m6809_entries,
+    harvest_s2650_entries,
     harvest_z80_banked_entries,
     harvest_z80_entries,
 )
@@ -33,6 +34,8 @@ from tools.m6803_analyze import analyze_m6803
 from tools.m6803_transpile import transpile_m6803, write_m6803_report
 from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
 from tools.m6502_transpile import transpile_m6502, write_m6502_report
+from tools.s2650_analyze import analyze_s2650, merge_missing_into_extra_s2650
+from tools.s2650_transpile import transpile_s2650, write_s2650_report
 from tools.m6809_analyze import (
     M6809RomImage,
     analyze_m6809,
@@ -210,6 +213,10 @@ CPU_UNITS: Dict[str, List[Tuple[str, List[str]]]] = {
     "m6502": [
         ("common/m6502rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/cpu_host_m6502.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    "s2650": [
+        ("common/s2650rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("common/cpu_host_s2650.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
     ],
 }
 
@@ -470,6 +477,82 @@ def ensure_generated_c(
         )
         return True, added_count
 
+    if spec.cpu == "s2650":
+        ranges = spec.rom_ranges or ((0x0000, min(len(main_rom), 0x8000)),)
+        added_count, added_addrs = merge_missing_into_extra_s2650(
+            missing_path, extra_path, ranges, clear_missing=True
+        )
+        if added_count > 0:
+            print(
+                f"[MERGE] ({spec.id}) +{added_count} entry/entries from '{missing_path}' -> '{extra_path}': "
+                + ", ".join(f"0x{a:04X}" for a in added_addrs)
+            )
+
+        gen_h = out_dir / "s2650_gen.h"
+        gen_c = out_dir / "s2650_gen.c"
+        extra_stamp = obj_dir / "extra_used.sha1"
+        extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+        stamp_val = f"s2650-v1|{extra_hash}"
+
+        need_gen = (
+            force_harvest
+            or not gen_h.exists()
+            or not gen_c.exists()
+            or not extra_stamp.exists()
+            or extra_stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, added_count
+
+        existing_map = {
+            a: c for a, c in load_addr_file(extra_path)
+            if any(lo <= a < hi for lo, hi in ranges)
+        } if extra_path.exists() else {}
+        if auto_harvest:
+            new_map = harvest_s2650_entries(
+                main_rom,
+                existing_map,
+                rom_ranges=ranges,
+                initial_seeds=spec.initial_seeds,
+            )
+            if new_map:
+                existing_map.update(new_map)
+                save_extra_entries(extra_path, existing_map)
+                added_count += len(new_map)
+                extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
+                stamp_val = f"s2650-v1|{extra_hash}"
+                print(
+                    f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
+                )
+            elif force_harvest:
+                print(f"[HARVEST] ({spec.id}) No new static jump-table entries found.")
+                if (
+                    gen_h.exists()
+                    and gen_c.exists()
+                    and extra_stamp.exists()
+                    and extra_stamp.read_text(encoding="utf-8").strip() == stamp_val
+                ):
+                    return False, added_count
+
+        extra_addrs = sorted(existing_map.keys())
+        res = analyze_s2650(
+            main_rom,
+            rom_ranges=ranges,
+            extra_entries=extra_addrs,
+            initial_seeds=spec.initial_seeds,
+        )
+        transpile_s2650(res, out_dir=out_dir, prefix="s2650_gen", func_name="game_s2650_run")
+        write_s2650_report(res, out_dir / "analysis_report.txt", title=spec.title)
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        extra_stamp.write_text(stamp_val + "\n", encoding="utf-8")
+
+        pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
+        print(
+            f"[GEN] ({spec.id}) S2650 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+            f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
+        )
+        return True, added_count
+
     if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
         rom_img = build_m6809_rom_image(spec, main_rom)
         added_count, added_addrs = merge_missing_into_extra_24(
@@ -722,6 +805,70 @@ def ensure_sub_generated_c(
     force_harvest: bool = False,
 ) -> Tuple[bool, int]:
     """Regenerate gen/<game>/{m6809,m6803}_sub_gen.* if spec has a recompiled sub CPU."""
+    if spec.sub_cpu == "s2650" and regions:
+        sub_rom = regions.get("sub") or regions.get("speechcpu")
+        if sub_rom is None:
+            return False, 0
+        ranges = ((0x0000, min(len(sub_rom), 0x8000)),)
+        sub_extra = Path(spec.sub_extra_entries) if spec.sub_extra_entries else None
+        sub_missing = Path(spec.sub_missing_file) if spec.sub_missing_file else None
+        added_count = 0
+        if sub_missing is not None and sub_extra is not None:
+            added_count, added_addrs = merge_missing_into_extra_s2650(
+                sub_missing, sub_extra, ranges, clear_missing=True
+            )
+            if added_count > 0:
+                print(
+                    f"[MERGE-SUB] ({spec.id}) +{added_count} entry/entries from '{sub_missing}' -> '{sub_extra}': "
+                    + ", ".join(f"0x{a:04X}" for a in added_addrs)
+                )
+        gen_h = out_dir / "s2650_sub_gen.h"
+        gen_c = out_dir / "s2650_sub_gen.c"
+        stamp = obj_dir / "sub_s2650_used.sha1"
+        ehash = sha1_file(sub_extra) if (sub_extra and sub_extra.exists()) else ""
+        rhash = hashlib.sha1(sub_rom).hexdigest()
+        stamp_val = f"s2650-sub-v1|{rhash}|{ehash}"
+        need_gen = (
+            force_harvest
+            or not gen_h.exists()
+            or not gen_c.exists()
+            or not stamp.exists()
+            or stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, added_count
+        extra_map = {
+            a: c for a, c in load_addr_file(sub_extra)
+            if any(lo <= a < hi for lo, hi in ranges)
+        } if (sub_extra and sub_extra.exists()) else {}
+        if auto_harvest and sub_extra is not None:
+            new_map = harvest_s2650_entries(
+                sub_rom, extra_map, rom_ranges=ranges, initial_seeds=(0x0000,)
+            )
+            if new_map:
+                extra_map.update(new_map)
+                save_extra_entries(sub_extra, extra_map)
+                added_count += len(new_map)
+                ehash = sha1_file(sub_extra) if sub_extra.exists() else ""
+                stamp_val = f"s2650-sub-v1|{rhash}|{ehash}"
+                print(
+                    f"[HARVEST-SUB] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{sub_extra}'"
+                )
+        extra_addrs = sorted(extra_map.keys())
+        res_sub = analyze_s2650(
+            sub_rom, rom_ranges=ranges, extra_entries=extra_addrs, initial_seeds=(0x0000,)
+        )
+        fn_name = f"{spec.id}_sub_s2650_run"
+        transpile_s2650(res_sub, out_dir=out_dir, prefix="s2650_sub_gen", func_name=fn_name)
+        write_s2650_report(res_sub, out_dir / "sub_analysis_report.txt", title=f"{spec.title} (Sub S2650)")
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(stamp_val + "\n", encoding="utf-8")
+        pct = (100.0 * res_sub.covered_bytes / res_sub.total_rom_bytes) if res_sub.total_rom_bytes else 0.0
+        print(
+            f"[GEN-SUB] ({spec.id}) S2650 extra={len(extra_addrs)} | instrs={len(res_sub.instructions)} | "
+            f"blocks={len(res_sub.blocks)} | cov={pct:.2f}% | ind={len(res_sub.indirect_sites)} | illegal={len(res_sub.illegal_sites)}"
+        )
+        return True, added_count
     if spec.sub_cpu == "z80" and regions and "sub" in regions:
         sub_rom = regions["sub"][:0xC000] if len(regions["sub"]) > 0xC000 else regions["sub"]
         gen_h = out_dir / "z80_sub_gen.h"
@@ -989,6 +1136,66 @@ def ensure_sound_generated_c(
         )
         return True, 0
 
+    if spec.sound_cpu == "s2650":
+        ranges = ((0x0000, min(len(snd_rom), 0x8000)),)
+        if spec.sound_missing_file and snd_extra is not None:
+            snd_missing = Path(spec.sound_missing_file)
+            added_count, added_addrs = merge_missing_into_extra_s2650(
+                snd_missing, snd_extra, ranges, clear_missing=True
+            )
+            if added_count > 0:
+                print(
+                    f"[MERGE-SND] ({spec.id}) +{added_count} entry/entries from '{snd_missing}' -> '{snd_extra}': "
+                    + ", ".join(f"0x{a:04X}" for a in added_addrs)
+                )
+        gen_h = out_dir / "s2650_sound_gen.h"
+        gen_c = out_dir / "s2650_sound_gen.c"
+        stamp = obj_dir / "sound_extra_used.sha1"
+        ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
+        rhash = hashlib.sha1(snd_rom).hexdigest()
+        stamp_val = f"s2650-snd-v1|{rhash}|{ehash}"
+        need_gen = (
+            force_harvest
+            or not gen_h.exists()
+            or not gen_c.exists()
+            or not stamp.exists()
+            or stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, added_count
+        extra_map = {
+            a: c for a, c in load_addr_file(snd_extra)
+            if any(lo <= a < hi for lo, hi in ranges)
+        } if (snd_extra and snd_extra.exists()) else {}
+        if auto_harvest and snd_extra is not None:
+            new_map = harvest_s2650_entries(
+                snd_rom, extra_map, rom_ranges=ranges, initial_seeds=spec.sound_initial_seeds
+            )
+            if new_map:
+                extra_map.update(new_map)
+                save_extra_entries(snd_extra, extra_map)
+                added_count += len(new_map)
+                ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
+                stamp_val = f"s2650-snd-v1|{rhash}|{ehash}"
+                print(
+                    f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'"
+                )
+        extra_addrs = sorted(extra_map.keys())
+        res = analyze_s2650(
+            snd_rom, rom_ranges=ranges, extra_entries=extra_addrs, initial_seeds=spec.sound_initial_seeds
+        )
+        fn_name = f"{spec.id}_sound_s2650_run"
+        transpile_s2650(res, out_dir=out_dir, prefix="s2650_sound_gen", func_name=fn_name)
+        write_s2650_report(res, out_dir / "sound_analysis_report.txt", title=f"{spec.title} (Sound S2650)")
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(stamp_val + "\n", encoding="utf-8")
+        pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
+        print(
+            f"[GEN-SND] ({spec.id}) S2650 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+            f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
+        )
+        return True, added_count
+
     if spec.sound_cpu != "z80":
         return False, 0
     gen_h = out_dir / "z80_sound_gen.h"
@@ -1249,6 +1456,8 @@ def build_exe(
         unit_defs: List[Tuple[Path, List[str]]] = _collect_m6809_shards("m6809_gen")
     elif spec.cpu == "m6502":
         unit_defs = [(out_dir / "m6502_gen.c", ["-std=c11", "-O1", "-w"])]
+    elif spec.cpu == "s2650":
+        unit_defs = [(out_dir / "s2650_gen.c", ["-std=c11", "-O1", "-w"])]
     else:
         unit_defs = _collect_z80_shards("z80_gen")
     added_cpurt = (spec.cpu == "z80")
@@ -1263,6 +1472,8 @@ def build_exe(
             unit_defs.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
             added_cpurt = True
         unit_defs.append((out_dir / "z80_sub_gen.c", ["-std=c11", "-O1", "-w"]))
+    elif spec.sub_cpu == "s2650":
+        unit_defs.append((out_dir / "s2650_sub_gen.c", ["-std=c11", "-O1", "-w"]))
     for src_s, flags in CPU_UNITS[spec.cpu]:
         unit_defs.append((Path(src_s), flags))
     if spec.sound_cpu == "z80":
@@ -1275,6 +1486,8 @@ def build_exe(
     elif spec.sound_cpu == "m6803":
         unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
         unit_defs.append((out_dir / "m6803_sound_gen.c", ["-std=c11", "-O1", "-w"]))
+    elif spec.sound_cpu == "s2650":
+        unit_defs.append((out_dir / "s2650_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     if spec.mcu_cpu == "hd63701":
         unit_defs.append((out_dir / "m6803_mcu_gen.c", ["-std=c11", "-O1", "-w"]))
     if spec.adpcm_cpu == "z80":

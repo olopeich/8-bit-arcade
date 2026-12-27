@@ -1,0 +1,1 @@
+# Hunchback (CVS) speech S2650 extra entry points (auto-populated by harvest/discover)

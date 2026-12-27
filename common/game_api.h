@@ -7,6 +7,7 @@
 #include "cpurt.h"
 #include "m6809rt.h"
 #include "m6502rt.h"
+#include "s2650rt.h"
 #include "config.h"
 
 #ifdef __cplusplus
@@ -108,6 +109,14 @@ typedef struct GameDriver {
     int  (*load_state_m6502)(M6502CPU *cpu, const DkongConfig *cfg, const char *missing_path,
                              const void *src, size_t size);
     void (*run_frame_m6502)(M6502CPU *cpu, uint64_t target_cycles);
+
+    /* Optional Signetics 2650 CPU hooks (used when linked with cpu_host_s2650.c) */
+    void (*reset_s2650)(S2650CPU *cpu, const DkongConfig *cfg, const char *missing_path);
+    void (*on_vblank_s2650)(S2650CPU *cpu);
+    void (*render_frame_s2650)(const S2650CPU *cpu);
+    int  (*load_state_s2650)(S2650CPU *cpu, const DkongConfig *cfg, const char *missing_path,
+                             const void *src, size_t size);
+    void (*run_frame_s2650)(S2650CPU *cpu, uint64_t target_cycles);
 } GameDriver;
 
 /* Implemented by each game module (games/<id>/game_<id>.c) */
