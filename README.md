@@ -2,7 +2,7 @@
 
 A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803 / Hitachi HD63701**, **MOS 6502 / Ricoh RP2A03**, and **Signetics 2650**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **31** games (with **32** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **31** games (with **34** more pending):
 
 ### Supported Games (31)
 
@@ -40,14 +40,15 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (32)
+### Pending Games (34)
 
-Grouped by hardware reuse against the current drivers and runtime (**6** direct reuse/trivial, **8** easy, **13** moderate, **5** hard / new 8-bit CPU architecture):
+Grouped by hardware reuse against the current drivers and runtime (**7** direct reuse/trivial, **8** easy, **14** moderate, **5** hard / new 8-bit CPU architecture):
 
-#### Tier 1 — Direct Board Reuse / Trivial (6)
+#### Tier 1 — Direct Board Reuse / Trivial (7)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
+| **My Hero (US, not encrypted)** | `myhero.zip` | Coreland / Sega System 1 1985, dual Z80 @ 4.00 MHz, dual TI SN76489A PSG, `256×224` `ROT0`, **60.10 Hz** | Direct reuse of `pitfallu` / `wboy` (unencrypted Sega System 1); minor memory/DIP tweaks |
 | **Lode Runner** | `ldrun.zip` | Irem M62 1984, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
 | **Spelunker** | `spelunkr.zip` | Irem M62 1985, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
 | **Pac-Man** | `pacman.zip` | Namco / Midway 1980, Z80 @ 3.07 MHz, Namco 3-voice WSG, `288×224` `ROT90`, **60.61 Hz** | Reuses `pengo` (unencrypted Z80) + `rallyx` 3-voice WSG |
@@ -68,7 +69,7 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family base); new video/driver |
 | **Shoot Out** | `shootout.zip` | Data East 1985, DECO 222 (encrypted 6502) @ 2.00 MHz + MOS 6502 @ 1.50 MHz sound, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz** | Existing 6502 (`suprmrio`) & YM2203; add DECO 222 decrypt + video/driver |
 
-#### Tier 3 — Moderate (13)
+#### Tier 3 — Moderate (14)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
@@ -77,6 +78,7 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Bubble Bobble** | `bublbobl.zip` | Taito 1986, triple Z80 (6.00/6.00/3.00 MHz) + MC6801U4 MCU, YM2203 OPN + YM3526 OPL, `256×224` `ROT0`, **59.19 Hz** | Existing triple Z80, M6801/M6803 & YM2203; missing **YM3526 OPL** core + video |
 | **Pang** | `pang.zip` | Mitchell 1989, Z80 @ 8.00 MHz (Kabuki encrypted), YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz** | Existing Z80 & MSM6295; missing **Kabuki decryption** + **YM2413 OPLL** core + video |
 | **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 (`suprmrio`); missing **POKEY** core + trackball/video |
+| **Tetris (set 1)** | `atetris.zip` | Atari Games 1988, MOS 6502 @ 1.79 MHz + Atari Slapstic (`137412-101`), dual Atari POKEY, `336×240` `ROT0`, **59.92 Hz** | Existing MOS 6502 (`suprmrio`); missing **POKEY** core + Slapstic banking/video |
 | **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** | Existing MC6809 & SN76489A; missing **Konami-1 decrypt** + **VLM5030** speech + video |
 | **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** | Existing Z80 & RP2A03 (`suprmrio`); missing **VLM5030** speech + dual-screen host/video |
 | **Galaxian** | `galaxian.zip` | Namco 1979, Z80 @ 3.07 MHz, discrete custom sound, `768×224` `ROT90`, **60.61 Hz** | Existing Z80; missing **custom discrete sound** + starfield/video |
