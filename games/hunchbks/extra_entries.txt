@@ -1,0 +1,3 @@
+# Hunchback (Scramble hardware) - S2650 main CPU entry points
+0x0000  # reset vector
+0x0003  # VBlank IRQ vector (hunchbkg_intack)

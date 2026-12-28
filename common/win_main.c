@@ -256,7 +256,7 @@ static void update_inputs(void) {
     in.left    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_LEFT,   g_keys, &g_pad);
     in.up      = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_UP,     g_keys, &g_pad);
     in.down    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_DOWN,   g_keys, &g_pad);
-    in.jump    = (g_drv->twin_stick && g_drv->num_buttons < 1)
+    in.jump    = (g_drv->num_buttons < 0 || (g_drv->twin_stick && g_drv->num_buttons < 1))
                      ? 0u
                      : (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_JUMP, g_keys, &g_pad);
     in.coin    = (uint8_t)dkong_action_pressed(&g_cfg, DK_ACT_COIN,   g_keys, &g_pad);
@@ -548,7 +548,7 @@ static int run_config_wizard(HWND hwnd, DkongConfig *cfg, const char *cfg_path) 
     int active_acts[DK_ACT_COUNT];
     int active_count = 0;
     for (int a = 0; a < DK_ACT_COUNT; a++) {
-        if (a == DK_ACT_JUMP && g_drv->twin_stick && g_drv->num_buttons < 1) {
+        if (a == DK_ACT_JUMP && (g_drv->num_buttons < 0 || (g_drv->twin_stick && g_drv->num_buttons < 1))) {
             continue;
         }
         if (a == DK_ACT_BTN2 && g_drv->num_buttons < 2) {

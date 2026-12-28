@@ -1,0 +1,21 @@
+# Hunchback (Scramble hardware) - Z80 sound CPU entry points
+0x0000  # reset vector
+0x0038  # IM 1 IRQ vector
+0x0066  # NMI vector
+# JP (HL) sound command jump table at 0x00B5 (16 x 3-byte JP slots, dispatched from 0x00B0)
+0x00B5  # cmd 0
+0x00B8  # cmd 1
+0x00BB  # cmd 2
+0x00BE  # cmd 3
+0x00C1  # cmd 4
+0x00C4  # cmd 5
+0x00C7  # cmd 6
+0x00CA  # cmd 7
+0x00CD  # cmd 8
+0x00D0  # cmd 9
+0x00D3  # cmd 10
+0x00D6  # cmd 11
+0x00D9  # cmd 12
+0x00DC  # cmd 13
+0x00DF  # cmd 14
+0x00E2  # cmd 15

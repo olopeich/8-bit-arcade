@@ -433,8 +433,9 @@ def game_actions_for_spec(spec: GameSpec) -> List[Tuple[str, str]]:
     out.extend([
         ("ctrl_left", "Move Left"),
         ("ctrl_right", "Move Right"),
-        ("ctrl_jump", spec.btn1_label or "Button 1"),
     ])
+    if spec.num_buttons >= 1:
+        out.append(("ctrl_jump", spec.btn1_label or "Button 1"))
     if spec.num_buttons >= 2:
         out.append(("ctrl_button2", spec.btn2_label or "Button 2"))
     if spec.num_buttons >= 3:
@@ -671,7 +672,7 @@ def save_game_config(spec: GameSpec, cfg: GameConfig, path: Path | None = None) 
     ])
 
     for key in ALL_GAME_ACTION_KEYS:
-        if key == "ctrl_jump" and spec.twin_stick and spec.num_buttons < 1:
+        if key == "ctrl_jump" and spec.num_buttons < 1:
             continue
         if key == "ctrl_button2" and spec.num_buttons < 2:
             continue

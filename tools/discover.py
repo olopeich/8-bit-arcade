@@ -209,6 +209,9 @@ def build_test_boot(
             units.append((out_dir / "s2650_sub_gen.c", ["-std=c11", "-O1", "-w"]))
         if spec.sound_cpu == "s2650":
             units.append((out_dir / "s2650_sound_gen.c", ["-std=c11", "-O1", "-w"]))
+        elif spec.sound_cpu == "z80":
+            units.append((Path("common/cpurt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            units.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     else:
         units = _collect_tb_z80_shards("z80_gen")
         units.extend([
@@ -421,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
 
             if spec.sub_cpu == "s2650":
                 ensure_sub_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
-            if spec.sound_cpu == "s2650":
+            if spec.sound_cpu in ("s2650", "z80"):
                 ensure_sound_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
@@ -492,6 +495,7 @@ def main(argv: list[str] | None = None) -> int:
                     initial_seeds=spec.initial_seeds,
                     rom_ranges=spec.rom_ranges,
                     noreturn_calls=spec.noreturn_calls,
+                    rst_skip_bytes=dict(spec.rst_skip_bytes),
                 )
                 if new_map_z:
                     extra_map_z.update(new_map_z)
@@ -505,6 +509,7 @@ def main(argv: list[str] | None = None) -> int:
                 opcodes=main_opcodes,
                 initial_seeds=spec.initial_seeds,
                 noreturn_calls=spec.noreturn_calls,
+                rst_skip_bytes=dict(spec.rst_skip_bytes),
             )
             transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
             write_report(res, out_dir / "analysis_report.txt", title=spec.title)

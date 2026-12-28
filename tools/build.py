@@ -765,6 +765,7 @@ def ensure_generated_c(
             initial_seeds=spec.initial_seeds,
             rom_ranges=spec.rom_ranges,
             noreturn_calls=spec.noreturn_calls,
+            rst_skip_bytes=dict(spec.rst_skip_bytes),
         )
         if new_map:
             existing_map.update(new_map)
@@ -794,6 +795,7 @@ def ensure_generated_c(
         opcodes=main_opcodes,
         initial_seeds=spec.initial_seeds,
         noreturn_calls=spec.noreturn_calls,
+        rst_skip_bytes=dict(spec.rst_skip_bytes),
     )
     transpile(res, out_dir=out_dir, prefix="z80_gen", func_name="game_z80_run", sharded=True)
     write_report(res, out_dir / "analysis_report.txt", title=spec.title)

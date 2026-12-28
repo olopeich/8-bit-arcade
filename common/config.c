@@ -736,7 +736,7 @@ int dkong_config_save_ex4(const DkongConfig *cfg, const char *path, const char *
     fprintf(fp, "# WinMM   : JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_BTN1..JOY_BTN16\n\n");
 
     for (int a = 0; a < DK_ACT_COUNT; a++) {
-        if (a == DK_ACT_JUMP && twin_stick && num_buttons < 1) {
+        if (a == DK_ACT_JUMP && (num_buttons < 0 || (twin_stick && num_buttons < 1))) {
             continue;
         }
         if (a == DK_ACT_BTN2 && num_buttons < 2) {

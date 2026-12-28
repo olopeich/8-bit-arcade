@@ -58,6 +58,7 @@ def harvest_z80_entries(
     initial_seeds: Iterable[int] | None = None,
     rom_ranges: Tuple[Tuple[int, int], ...] | None = None,
     noreturn_calls: Iterable[int] | None = None,
+    rst_skip_bytes: Dict[int, int] | None = None,
     max_rounds: int = 24,
 ) -> Dict[int, str]:
     """Iteratively discover new Z80 jump-table entries not already in `existing_entries`.
@@ -72,6 +73,7 @@ def harvest_z80_entries(
 
     nr_rst = set(noreturn_rst) if noreturn_rst is not None else {0x0028}
     nr_calls = set(noreturn_calls) if noreturn_calls is not None else set()
+    rst_skip = dict(rst_skip_bytes) if rst_skip_bytes else {}
     all_entries: Dict[int, str] = {a: c for a, c in existing_entries.items() if in_rom(a)}
     discovered: Dict[int, str] = {}
     clean_cache: Dict[int, bool] = {}
@@ -107,6 +109,7 @@ def harvest_z80_entries(
                 opcodes=opcodes,
                 initial_seeds=[addr],
                 noreturn_calls=nr_calls,
+                rst_skip_bytes=rst_skip,
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
@@ -122,6 +125,7 @@ def harvest_z80_entries(
             opcodes=opcodes,
             initial_seeds=initial_seeds,
             noreturn_calls=nr_calls,
+            rst_skip_bytes=rst_skip,
         )
         code_bytes: Set[int] = set()
         pc_to_blk: Dict[int, Tuple[List[Z80Instr], int]] = {}
@@ -751,6 +755,7 @@ def harvest_z80_entries(
             opcodes=opcodes,
             initial_seeds=initial_seeds,
             noreturn_calls=nr_calls,
+            rst_skip_bytes=rst_skip,
         )
         if check.illegal_sites:
             for addr in list(discovered.keys()):
@@ -762,6 +767,7 @@ def harvest_z80_entries(
                     opcodes=opcodes,
                     initial_seeds=initial_seeds,
                     noreturn_calls=nr_calls,
+                    rst_skip_bytes=rst_skip,
                 )
                 if not r.illegal_sites:
                     del discovered[addr]
@@ -1587,6 +1593,7 @@ def harvest_z80_banked_entries(
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
     noreturn_calls: Iterable[int] | None = None,
+    rst_skip_bytes: Dict[int, int] | None = None,
     max_rounds: int = 24,
 ) -> Dict[int, str]:
     """Iteratively discover new banked Z80 jump-table entries (24-bit keys).

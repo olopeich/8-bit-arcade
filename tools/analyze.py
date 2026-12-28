@@ -131,10 +131,12 @@ def analyze(
     opcodes: bytes | None = None,
     initial_seeds: Iterable[int] | None = None,
     noreturn_calls: Iterable[int] | None = None,
+    rst_skip_bytes: Dict[int, int] | None = None,
 ) -> AnalysisResult:
     """Perform recursive-descent disassembly starting from initial vectors and extra entries."""
     nr_rst = set(DKONG_NORETURN_RST if noreturn_rst is None else noreturn_rst)
     nr_calls = set(noreturn_calls) if noreturn_calls is not None else set()
+    rst_skip = dict(rst_skip_bytes) if rst_skip_bytes else {}
     rom_size = len(rom)
     seeds_set: Set[int] = set(initial_seeds) if initial_seeds is not None else {0x0000, 0x0066}
     if extra_entries is not None:
@@ -245,7 +247,7 @@ def analyze(
                     add_indirect(pc, f"RST 0x{ins.target:02X} (inline jump table)")
                     # CRITICAL: Do NOT fall through! Inline 16-bit LE pointer table follows.
                     break
-                enqueue(next_pc, is_block_start=True)
+                enqueue(next_pc + rst_skip.get(ins.target, 0), is_block_start=True)
                 break
 
             if ins.flow == "cond_ret":

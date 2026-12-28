@@ -32,6 +32,7 @@ class GameSpec:
     c_units: List[Tuple[str, List[str]]]
     include_dirs: List[str]
     noreturn_rst: FrozenSet[int] = field(default_factory=lambda: frozenset({0x0028}))
+    rst_skip_bytes: Tuple[Tuple[int, int], ...] = ()
     initial_seeds: Tuple[int, ...] = (0x0000, 0x0066)
     decrypt: str | None = None
     legacy_rom_dir: str | None = None
@@ -2840,7 +2841,136 @@ CRIMFGHT_SPEC = GameSpec(
 
 GAMES[CRIMFGHT_SPEC.id] = CRIMFGHT_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC]
+# Pac-Man (Midway, 1980) — MAME ROM_START( pacman )
+PACMAN_SPEC = GameSpec(
+    id="pacman",
+    title="Pac-Man (Midway)",
+    zip_name="pacman.zip",
+    rom_dir="rom/pacman",
+    extra_entries="games/pacman/extra_entries.txt",
+    missing_file="faltantes_pacman.txt",
+    state_file="resume_pacman.bin",
+    exe_name="games/pacman.exe",
+    cfg_path="games/pacman/pacman.cfg",
+    display_name="Pac-Man",
+    set_name="pacman",
+    year=1980,
+    manufacturer="Midway / Namco",
+    hardware="Z80 (IM 2) + Namco WSG",
+    directions=4,
+    num_buttons=0,
+    has_difficulty=True,
+    cpu="z80",
+    noreturn_rst=frozenset({0x0020}),
+    rst_skip_bytes=((0x0028, 2), (0x0030, 3)),
+    initial_seeds=(0x0000, 0x0008, 0x0010, 0x0018, 0x0020, 0x0028, 0x0030, 0x0038),
+    region_sizes={
+        "maincpu": 0x4000, # 16 KB unencrypted Z80 program ROM
+        "gfx1":    0x2000, # 4 KB tiles + 4 KB sprites
+        "proms":   0x0120, # 32 B palette PROM + 256 B CLUT PROM
+        "namco":   0x0200, # 256 B waveform PROM + 256 B timing PROM (unused)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("pacman.6e", 0x0000, 0x1000, 0xC1E6AB10, "e87e059c5be45753f7e9f33dff851f16d6751181"),
+            RomEntry("pacman.6f", 0x1000, 0x1000, 0x1A6FB2D4, "674d3a7f00d8be5e38b1fdc208ebef5a92d38329"),
+            RomEntry("pacman.6h", 0x2000, 0x1000, 0xBCDD1BEB, "8e47e8c2c4d6117d174cdac150392042d3e0a881"),
+            RomEntry("pacman.6j", 0x3000, 0x1000, 0x817D94E3, "d4a70d56bb01d27d094d73db8667ffb00ca69cb9"),
+        ],
+        "gfx1": [
+            RomEntry("pacman.5e", 0x0000, 0x1000, 0x0C944964, "06ef227747a440831c9a3a613b76693d52a2f0a9"),
+            RomEntry("pacman.5f", 0x1000, 0x1000, 0x958FEDF9, "4a937ac02216ea8c96477d4a15522070507fb599"),
+        ],
+        "proms": [
+            RomEntry("82s123.7f", 0x0000, 0x0020, 0x2FC650BD, "8d0268dee78e47c712202b0ec4f1f51109b1f2a5"),
+            RomEntry("82s126.4a", 0x0020, 0x0100, 0x3EB3A8E4, "19097b5f60d1030f8b82d9f1d3a241f93e5c75d6"),
+        ],
+        "namco": [
+            RomEntry("82s126.1m", 0x0000, 0x0100, 0xA9CC86BF, "bbcec0570aeceb582ff8238a4bc8546a23430081"),
+            RomEntry("82s126.3m", 0x0100, 0x0100, 0x77245B66, "0c4d0bee858b97632411c440bea6948a74759746"),
+        ],
+    },
+    c_units=[
+        ("games/pacman/namco_wsg.c",   ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pacman/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pacman/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pacman/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/pacman/game_pacman.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/pacman"],
+)
+
+GAMES[PACMAN_SPEC.id] = PACMAN_SPEC
+
+# Hunchback (Scramble hardware, Century Electronics 1983) — MAME ROM_START( hunchbks )
+HUNCHBKS_SPEC = GameSpec(
+    id="hunchbks",
+    title="Hunchback (Scramble hardware)",
+    zip_name="hunchbks.zip",
+    rom_dir="rom/hunchbks",
+    extra_entries="games/hunchbks/extra_entries.txt",
+    missing_file="faltantes_hunchbks.txt",
+    state_file="resume_hunchbks.bin",
+    exe_name="games/hunchbks.exe",
+    cfg_path="games/hunchbks/hunchbks.cfg",
+    display_name="Hunchback (Scramble)",
+    set_name="hunchbks",
+    year=1983,
+    manufacturer="Century Electronics",
+    hardware="S2650 + Z80 + 2x AY-3-8910",
+    cpu="s2650",
+    initial_seeds=(0x0000, 0x0003),
+    rom_ranges=((0x0000, 0x1000), (0x2000, 0x3000), (0x4000, 0x5000), (0x6000, 0x7000)),
+    sound_cpu="z80",
+    sound_extra_entries="games/hunchbks/sound_extra_entries.txt",
+    sound_missing_file="faltantes_hunchbks_snd.txt",
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    directions=4,
+    num_buttons=1,
+    btn1_label="Jump",
+    has_difficulty=False,
+    has_overclock=False,
+    region_sizes={
+        "maincpu":  0x8000,
+        "audiocpu": 0x0800,
+        "gfx1":     0x1000,
+        "proms":    0x0020,
+    },
+    roms={
+        "maincpu": [
+            RomEntry("2c_hb01.bin", 0x0000, 0x0800, 0x8BEBD834, "08f2ce732d2d8754bf559260e1f656a33e2a06a5"),
+            RomEntry("2e_hb02.bin", 0x0800, 0x0800, 0x07DE4229, "9f333509ae3d6c579f6d96caa172a0abe9eefb30"),
+            RomEntry("2f_hb03.bin", 0x2000, 0x0800, 0xB75A0DFC, "c60c833f28c6de027d46f5a2a54ad5646ec58453"),
+            RomEntry("2h_hb04.bin", 0x2800, 0x0800, 0xF3206264, "36a614db3fda4f97cc085d84bd13ea44969de95b"),
+            RomEntry("2j_hb05.bin", 0x4000, 0x0800, 0x1BB78728, "aebfca355d937825217d069689f9b4d7a113b10a"),
+            RomEntry("2l_hb06.bin", 0x4800, 0x0800, 0xF25ED680, "7854e4975a4f75916f60749ac24147c335927394"),
+            RomEntry("2m_hb07.bin", 0x6000, 0x0800, 0xC72E0E17, "90da1e375733873bc592e11980bdaf8168bd5aea"),
+            RomEntry("2p_hb08.bin", 0x6800, 0x0800, 0x412087B0, "4d6f343577ae73031f32cda8903c74e5a840e71d"),
+        ],
+        "audiocpu": [
+            RomEntry("11d_snd.bin", 0x0000, 0x0800, 0x88226086, "fe2da172313063e5b056fc8c8d8b2a5c64db5179"),
+        ],
+        "gfx1": [
+            RomEntry("5f_hb09.bin", 0x0000, 0x0800, 0xDB489C3D, "df08607ad07222c1c1c4b3589b50b785bdeefbf2"),
+            RomEntry("5h_hb10.bin", 0x0800, 0x0800, 0x3977650E, "1de05d6ceed3f2ed0925caa8235b63a93f03f61e"),
+        ],
+        "proms": [
+            RomEntry("6e_prom.bin", 0x0000, 0x0020, 0x01004D3F, "e53cbc54ea96e846481a67bbcccf6b1726e70f9c"),
+        ],
+    },
+    c_units=[
+        ("games/hunchbks/ay8910.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbks/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbks/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/hunchbks/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/hunchbks/game_hunchbks.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/hunchbks"],
+)
+
+GAMES[HUNCHBKS_SPEC.id] = HUNCHBKS_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:
