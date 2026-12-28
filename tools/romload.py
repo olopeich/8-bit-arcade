@@ -278,6 +278,11 @@ def _decrypt_cclimber(raw: bytes) -> bytes:
     return bytes(opcodes)
 
 
+def _decrypt_deco_222(raw: bytes) -> bytes:
+    """Data East DECO 222 opcode-only decryption: swap bits 5 and 6."""
+    return bytes((b & 0x9F) | ((b & 0x40) >> 1) | ((b & 0x20) << 1) for b in raw)
+
+
 def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
     """Load and optionally verify all ROM regions for the given GameSpec."""
     rom_path = Path(rom_dir)
@@ -310,6 +315,8 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
         regions["maincpu_opcodes"] = _decrypt_commando(regions["maincpu"])
     elif spec.decrypt == "cclimber" and "maincpu" in regions:
         regions["maincpu_opcodes"] = _decrypt_cclimber(regions["maincpu"])
+    elif spec.decrypt == "deco_222" and "maincpu" in regions:
+        regions["maincpu_opcodes"] = _decrypt_deco_222(regions["maincpu"])
 
     return regions
 

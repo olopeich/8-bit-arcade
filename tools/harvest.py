@@ -845,7 +845,7 @@ def _harvest_m6809_mmu_entries(
         for _ in range(32):
             if (cur >> 13) != win or not rom_img.is_rom_addr(cur, b):
                 return False
-            ins = decode_m6809(lambda a, _b=b: rom_img.read8(a, _b), cur)
+            ins = decoder(lambda a, _b=b: rom_img.read8(a, _b), cur)
             if ins.flow == "illegal" or ins.size == 0:
                 return False
             if ins.flow in ("ret", "jump", "ind_jump", "cond_jump", "sync", "cwai", "swi"):
@@ -1169,6 +1169,7 @@ def harvest_m6809_entries(
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
     max_rounds: int = 16,
+    decoder=decode_m6809,
 ) -> Dict[int, str]:
     """Iteratively discover new MC6809 jump-table entries not already in `existing_entries`.
 
@@ -1193,7 +1194,7 @@ def harvest_m6809_entries(
         for _ in range(32):
             if not rom_img.is_rom_addr(cur, b):
                 return False
-            ins = decode_m6809(lambda a, _b=b: rom_img.read8(a, _b), cur)
+            ins = decoder(lambda a, _b=b: rom_img.read8(a, _b), cur)
             if ins.flow == "illegal" or ins.size == 0:
                 return False
             if ins.flow in ("ret", "jump", "ind_jump", "cond_jump", "sync", "cwai", "swi"):
@@ -1211,6 +1212,7 @@ def harvest_m6809_entries(
                 bank_shift=bank_shift,
                 bank_mask=bank_mask,
                 include_vectors=False,
+                decoder=decoder,
             )
             clean_cache[tk] = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
         return clean_cache[tk]
@@ -1276,6 +1278,7 @@ def harvest_m6809_entries(
             bank_write_addr=bank_write_addr,
             bank_shift=bank_shift,
             bank_mask=bank_mask,
+            decoder=decoder,
         )
         if not res.illegal_sites:
             for k_known in res.instructions:
@@ -1329,6 +1332,14 @@ def harvest_m6809_entries(
                     and not pi.idx["indirect"]
                 ):
                     ind_loads += 1
+                elif (
+                    pi.op == "SETLN"
+                    and pi.mode == "imm8"
+                    and pi.imm is not None
+                ):
+                    v = (pi.imm >> bank_shift) & bank_mask
+                    tgt_bank = v if v in rom_img.banks else None
+                    tbl_bank = tgt_bank if tgt_bank is not None else tbl_bank
                 elif (
                     bank_write_addr is not None
                     and pi.op in ("STA", "STB")
@@ -1539,6 +1550,7 @@ def harvest_m6809_entries(
             bank_write_addr=bank_write_addr,
             bank_shift=bank_shift,
             bank_mask=bank_mask,
+            decoder=decoder,
         )
         if check.illegal_sites:
             for tk in list(discovered.keys()):
@@ -2373,12 +2385,13 @@ def harvest_m6502_entries(
     rom_base: int = 0x8000,
     noreturn_calls: Iterable[int] | None = None,
     max_rounds: int = 24,
+    opcodes: bytes | None = None,
 ) -> Dict[int, str]:
     """Iteratively discover new MOS 6502 jump-table entries not already in `existing_entries`.
 
     Patterns covered (all strictly verified with zero new illegal sites):
       1) Auto-detected inline `JSR` jump-table dispatchers (e.g. SMB JumpEngine)
-      2) Split lo/hi tables feeding `JMP ($zp)`
+      2) Split lo/hi and interleaved stride-2 tables feeding `JMP ($zp)`
       3) `PHA; ...; PHA; RTS` trick (both split lo/hi tables and immediate targets)
       4) RAM state-machine dataflow (`JMP ($ram)` <- `STA ram` / `STA ram+1`)
     """
@@ -2388,6 +2401,11 @@ def harvest_m6502_entries(
     mem = bytearray(0x10000)
     mem[rom_base:rom_end] = rom_bytes[: rom_end - rom_base]
     mem_b = bytes(mem)
+    op_mem_b: bytes | None = None
+    if opcodes is not None:
+        op_mem = bytearray(mem_b)
+        op_mem[rom_base:rom_end] = opcodes[: rom_end - rom_base]
+        op_mem_b = bytes(op_mem)
 
     def in_rom(addr: int) -> bool:
         return rom_base <= addr < rom_end
@@ -2409,7 +2427,7 @@ def harvest_m6502_entries(
         for _ in range(32):
             if not in_code_rom(cur):
                 return False
-            ins = decode_m6502(mem_b, cur)
+            ins = decode_m6502(mem_b, cur, opcodes=op_mem_b)
             if ins.flow == "illegal" or ins.size == 0:
                 return False
             if ins.flow in ("ret", "jump", "cond_jump", "ind_jump", "brk"):
@@ -2428,6 +2446,7 @@ def harvest_m6502_entries(
                 extra_entries=[addr],
                 noreturn_calls=nr_calls,
                 include_vectors=False,
+                opcodes=opcodes,
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
@@ -2440,6 +2459,7 @@ def harvest_m6502_entries(
         rom_base=rom_base,
         extra_entries=sorted(all_entries.keys()),
         noreturn_calls=nr_calls,
+        opcodes=opcodes,
     )
     base_illeg = set(base_check.illegal_sites)
 
@@ -2455,9 +2475,10 @@ def harvest_m6502_entries(
     ) -> int:
         added = 0
         seen: Set[int] = set()
+        stride = 2 if tbl_hi == ((tbl_lo + 1) & 0xFFFF) else 1
         for i in range(max_ent):
-            ea_lo = (tbl_lo + i) & 0xFFFF
-            ea_hi = (tbl_hi + i) & 0xFFFF
+            ea_lo = (tbl_lo + i * stride) & 0xFFFF
+            ea_hi = (tbl_hi + i * stride) & 0xFFFF
             if not in_rom(ea_lo) or not in_rom(ea_hi):
                 break
             if ea_lo in code_bytes or ea_hi in code_bytes:
@@ -2486,6 +2507,7 @@ def harvest_m6502_entries(
             rom_base=rom_base,
             extra_entries=sorted(all_entries.keys()),
             noreturn_calls=nr_calls,
+            opcodes=opcodes,
         )
         code_bytes: Set[int] = set()
         pc_to_blk: Dict[int, Tuple[List[M6502Instr], int]] = {}
@@ -2591,13 +2613,27 @@ def harvest_m6502_entries(
                 tag = f"auto split JMP (${ptr_addr:04X}) table 0x{tbl_lo[0]:04X}/0x{tbl_hi[0]:04X} via 0x{src_pc:04X}"
                 added_round += _scan_split_table(tbl_lo[0], tbl_hi[0], code_bytes, res.instructions, tag)
 
-        # Pattern 2B: RTS-trick dispatch (`PHA; ...; PHA; RTS`)
+        # Pattern 2B: RTS-trick dispatch (`PHA; ...; PHA; RTS`), including fallthrough into shared RTS
+        fall_to_rts: Dict[int, List[M6502Instr]] = {}
+        for _, pblk in res.blocks.items():
+            if not pblk or pblk[-1].flow in ("jump", "ret", "ind_jump", "brk", "illegal"):
+                continue
+            nxt = (pblk[-1].pc + pblk[-1].size) & 0xFFFF
+            if nxt in res.instructions and res.instructions[nxt].mnemonic == "RTS":
+                fall_to_rts.setdefault(nxt, []).append(pblk)
+
+        rts_windows: List[Tuple[int, List[M6502Instr]]] = []
         for sk, blk in res.blocks.items():
             if sk in inline_helpers or not blk or blk[-1].mnemonic != "RTS":
                 continue
-            if len(blk) < 4:
-                continue
-            window = blk[max(0, len(blk) - 15) : len(blk) - 1]
+            if len(blk) >= 4:
+                rts_windows.append((blk[-1].pc, blk[max(0, len(blk) - 15) : len(blk) - 1]))
+            elif sk in fall_to_rts:
+                for pblk in fall_to_rts[sk]:
+                    if len(pblk) >= 3:
+                        rts_windows.append((sk, pblk[max(0, len(pblk) - 15) :]))
+
+        for rts_pc, window in rts_windows:
             pushes: List[Tuple[str, object]] = []
             last_lda: Optional[Tuple[str, object]] = None
             for pi in window:
@@ -2614,13 +2650,13 @@ def harvest_m6502_entries(
                     val = (((int(hi_src[1]) << 8) | int(lo_src[1])) + 1) & 0xFFFF
                     if in_code_rom(val) and not (val in code_bytes and val not in res.instructions):
                         if val not in all_entries and quick_clean(val) and full_clean(val):
-                            all_entries[val] = f"auto RTS imm ptr via 0x{blk[-1].pc:04X}"
+                            all_entries[val] = f"auto RTS imm ptr via 0x{rts_pc:04X}"
                             discovered[val] = all_entries[val]
                             added_round += 1
                 elif hi_src[0] in ("absx", "absy") and hi_src[0] == lo_src[0]:
                     t_hi, t_lo = int(hi_src[1]), int(lo_src[1])
                     if in_rom(t_lo) and in_rom(t_hi):
-                        tag = f"auto RTS split table 0x{t_lo:04X}/0x{t_hi:04X} via 0x{blk[-1].pc:04X}"
+                        tag = f"auto RTS split table 0x{t_lo:04X}/0x{t_hi:04X} via 0x{rts_pc:04X}"
                         added_round += _scan_split_table(
                             t_lo, t_hi, code_bytes, res.instructions, tag, rts_plus_one=True
                         )
@@ -2670,6 +2706,7 @@ def harvest_m6502_entries(
             rom_base=rom_base,
             extra_entries=sorted(all_entries.keys()),
             noreturn_calls=nr_calls,
+            opcodes=opcodes,
         )
         new_illeg = set(check.illegal_sites) - base_illeg
         if new_illeg:
@@ -2680,6 +2717,7 @@ def harvest_m6502_entries(
                     rom_base=rom_base,
                     extra_entries=sorted(all_entries.keys()),
                     noreturn_calls=nr_calls,
+                    opcodes=opcodes,
                 )
                 if not (set(r.illegal_sites) - base_illeg):
                     del discovered[addr]

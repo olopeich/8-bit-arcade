@@ -376,3 +376,145 @@ int m6809_check_irq(M6809CPU *c) {
     c->cycles += 19u;
     return 1;
 }
+
+/* =====================================================================
+ * Konami 052001 (custom HD6309 derivative) helpers
+ * ===================================================================== */
+
+static uint16_t read_konami_exgtfr(const M6809CPU *c, uint8_t reg) {
+    switch (reg & 0x07u) {
+        case 0: return (uint16_t)(c->d.a | 0x1000u);
+        case 1: return c->d.d;
+        case 2: return c->x;
+        case 3: return c->y;
+        case 4: return 0u; /* DP (unused/hidden low byte in MAME konami.cpp) */
+        case 5: return c->u;
+        case 6: return c->s;
+        case 7: return c->pc;
+        default: return 0u;
+    }
+}
+
+static void write_konami_exgtfr(M6809CPU *c, uint8_t reg, uint16_t val) {
+    switch (reg & 0x07u) {
+        case 0: c->d.a = (uint8_t)val; break;
+        case 1: c->d.b = (uint8_t)val; break;
+        case 2: c->x   = val; break;
+        case 3: c->y   = val; break;
+        case 4: break;
+        case 5: c->u   = val; break;
+        case 6: c->s   = val; c->lds_encountered = 1u; break;
+        case 7: c->pc  = val; break;
+        default: break;
+    }
+}
+
+void m6809_konami_exgtfr(M6809CPU *c, uint8_t param) {
+    uint16_t src_val = read_konami_exgtfr(c, param);
+    if ((param & 0x80u) == 0u) {
+        uint16_t dst_val = read_konami_exgtfr(c, (uint8_t)(param >> 4));
+        write_konami_exgtfr(c, param, dst_val);
+    }
+    write_konami_exgtfr(c, (uint8_t)(param >> 4), src_val);
+}
+
+void m6809_konami_lmul(M6809CPU *c) {
+    uint32_t r = (uint32_t)c->x * (uint32_t)c->y;
+    c->x = (uint16_t)(r >> 16);
+    c->y = (uint16_t)(r & 0xFFFFu);
+    if (r == 0u) c->cc |= M6809_CC_Z; else c->cc &= (uint8_t)~M6809_CC_Z;
+    if (r & 0x8000u) c->cc |= M6809_CC_C; else c->cc &= (uint8_t)~M6809_CC_C;
+}
+
+void m6809_konami_divx(M6809CPU *c) {
+    uint16_t q = 0u;
+    uint8_t rem = 0u;
+    if (c->d.b != 0u) {
+        q   = (uint16_t)(c->x / c->d.b);
+        rem = (uint8_t)(c->x % c->d.b);
+    }
+    c->x   = q;
+    c->d.b = rem;
+    if (q == 0u) c->cc |= M6809_CC_Z; else c->cc &= (uint8_t)~M6809_CC_Z;
+    if (q & 0x0080u) c->cc |= M6809_CC_C; else c->cc &= (uint8_t)~M6809_CC_C;
+}
+
+void m6809_konami_move(M6809CPU *c) {
+    uint8_t b = m6809_r8(c, c->y++);
+    m6809_w8(c, c->x++, b);
+    c->u--;
+}
+
+void m6809_konami_bmove(M6809CPU *c) {
+    while (c->u != 0u) {
+        uint8_t b = m6809_r8(c, c->y++);
+        m6809_w8(c, c->x++, b);
+        c->u--;
+        c->cycles += 2u;
+    }
+}
+
+void m6809_konami_bset(M6809CPU *c) {
+    while (c->u != 0u) {
+        m6809_w8(c, c->x++, c->d.a);
+        c->u--;
+        c->cycles += 2u;
+    }
+}
+
+void m6809_konami_bsetw(M6809CPU *c) {
+    while (c->u != 0u) {
+        m6809_w8(c, c->x++, c->d.a);
+        m6809_w8(c, c->x++, c->d.b);
+        c->u--;
+        c->cycles += 3u;
+    }
+}
+
+uint16_t m6809_lsrdi(M6809CPU *c, uint16_t v, uint8_t count) {
+    uint8_t n = count;
+    while ((n-- & 0x0Fu) != 0u) {
+        c->cycles += 1u;
+        v = m6809_lsr16(c, v);
+    }
+    return v;
+}
+
+uint16_t m6809_rordi(M6809CPU *c, uint16_t v, uint8_t count) {
+    uint8_t n = count;
+    while ((n-- & 0x0Fu) != 0u) {
+        c->cycles += 1u;
+        v = m6809_ror16(c, v);
+    }
+    return v;
+}
+
+uint16_t m6809_asrdi(M6809CPU *c, uint16_t v, uint8_t count) {
+    uint8_t n = count;
+    while ((n-- & 0x0Fu) != 0u) {
+        c->cycles += 1u;
+        v = m6809_asr16(c, v);
+    }
+    return v;
+}
+
+uint16_t m6809_asldi(M6809CPU *c, uint16_t v, uint8_t count) {
+    uint8_t n = count;
+    while ((n-- & 0x0Fu) != 0u) {
+        c->cycles += 1u;
+        v = m6809_asl16(c, v);
+    }
+    return v;
+}
+
+uint16_t m6809_roldi(M6809CPU *c, uint16_t v, uint8_t count) {
+    uint8_t n = count;
+    while ((n-- & 0x0Fu) != 0u) {
+        c->cycles += 1u;
+        uint8_t old_c = (uint8_t)(c->cc & M6809_CC_C);
+        uint32_t r = ((uint32_t)v << 1) | (old_c ? 1u : 0u);
+        v = m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V, v, v, r);
+        c->cc = (uint8_t)((c->cc & ~M6809_CC_C) | ((r & 0x10000u) ? M6809_CC_C : 0u));
+    }
+    return v;
+}

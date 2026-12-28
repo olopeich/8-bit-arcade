@@ -2616,7 +2616,231 @@ MYHERO_SPEC = GameSpec(
 
 GAMES[MYHERO_SPEC.id] = MYHERO_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC]
+# Shoot Out (US, Data East USA 1985, DE-0219) — MAME ROM_START( shootout )
+SHOOTOUT_SPEC = GameSpec(
+    id="shootout",
+    title="Shoot Out (US)",
+    zip_name="shootout.zip",
+    rom_dir="rom/shootout",
+    extra_entries="games/shootout/extra_entries.txt",
+    missing_file="faltantes_shootout.txt",
+    state_file="resume_shootout.bin",
+    exe_name="games/shootout.exe",
+    cfg_path="games/shootout/shootout.cfg",
+    display_name="Shoot Out",
+    set_name="shootout",
+    year=1985,
+    manufacturer="Data East USA",
+    hardware="DECO 222 (6502) + 6502 + YM2203",
+    directions=8,
+    num_buttons=2,
+    btn1_label="Shoot",
+    btn2_label="Dodge",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="m6502",
+    decrypt="deco_222",
+    rom_base=0x4000,
+    noreturn_rst=frozenset(),
+    noreturn_calls=frozenset(),
+    initial_seeds=(),
+    sound_cpu="m6502",
+    sound_rom_base=0xC000,
+    sound_extra_entries="games/shootout/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(),
+    region_sizes={
+        "maincpu":   0xC000,   # 48 KB flat code space: bank 0 (0x4000..0x7FFF) + fixed (0x8000..0xFFFF)
+        "mainbanks": 0xC000,   # 3 x 16 KB (cu02.c3 + cu01.c1)
+        "audiocpu":  0x4000,   # 16 KB unencrypted 6502 sound ROM (0xC000..0xFFFF)
+        "chars":     0x4000,   # 16 KB 8x8 2-bpp foreground chars
+        "tiles":     0x8000,   # 32 KB 8x8 2-bpp background tiles (ROM_CONTINUE)
+        "sprites":   0x30000,  # 192 KB 16x16 3-bpp sprites
+        "proms":     0x0200,   # 2 x 256 B PROMs (gb08.k10 palette, gb09.k6 unused)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("cu02.c3", 0x0000, 0x8000, 0x2A913730, "584488278d58c4d34a2eebeaf39518f87cf5eecd",
+                     chunks=[(0x0000, 0x0000, 0x4000)]),
+            RomEntry("cu00.b1", 0x4000, 0x8000, 0x090EDEB6, "ab849d123dacf3947b1ebd29b70a20e066911a60"),
+        ],
+        "mainbanks": [
+            RomEntry("cu02.c3", 0x0000, 0x8000, 0x2A913730, "584488278d58c4d34a2eebeaf39518f87cf5eecd"),
+            RomEntry("cu01.c1", 0x8000, 0x4000, 0x8843C3AE, "c58ed4acac566f890cadf62bcbcced07a59243fc"),
+        ],
+        "audiocpu": [
+            RomEntry("cu09.j1", 0x0000, 0x4000, 0xC4CBD558, "0e940ae99febc1161e5f35550aa75afca88cb5e9"),
+        ],
+        "chars": [
+            RomEntry("cu11.h19", 0x0000, 0x4000, 0xEFF00460, "15daaa3d3125a981a26f31d43283faa5be26e96b"),
+        ],
+        "tiles": [
+            RomEntry("cu10.h17", 0x0000, 0x8000, 0x3854C877, "2c8fe4591553ce798c907849e3dbd410e4fe424c",
+                     chunks=[
+                         (0x0000, 0x0000, 0x2000),
+                         (0x2000, 0x4000, 0x2000),
+                         (0x4000, 0x2000, 0x2000),
+                         (0x6000, 0x6000, 0x2000),
+                     ]),
+        ],
+        "sprites": [
+            RomEntry("cu04.c7",  0x00000, 0x8000, 0xCEEA6B20, "9fe363668db2e2759b3c531b4d7f23c65f2e8035"),
+            RomEntry("cu03.c5",  0x08000, 0x8000, 0xB786BB3E, "5a209f01914ca4b206138d738a34640e0bcb3185"),
+            RomEntry("cu06.c10", 0x10000, 0x8000, 0x2EC1D17F, "74f0579a5ab3daf5d1290d3c15459f0f9b67bf79"),
+            RomEntry("cu05.c9",  0x18000, 0x8000, 0xDD038B85, "b1c3c1ab17c36a1c77726b5e485fc01581a4d97d"),
+            RomEntry("cu08.c13", 0x20000, 0x8000, 0x91290933, "60487f4eaf2e6c50b24c0f8fbd7abf92c04a342a"),
+            RomEntry("cu07.c12", 0x28000, 0x8000, 0x19B6B94F, "292264811206916af41d133f81dfd93c44f59a96"),
+        ],
+        "proms": [
+            RomEntry("gb08.k10", 0x0000, 0x0100, 0x509C65B6, "4cec37065a799ced4e7b6552f267aacc7f54ffe3"),
+            RomEntry("gb09.k6",  0x0100, 0x0100, 0xAA090565, "e289e77ec3402e86d93b873c0fa064f3e6277a62"),
+        ],
+    },
+    c_units=[
+        ("games/shootout/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/shootout/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/shootout/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/shootout/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/shootout/game_shootout.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/shootout"],
+)
+
+GAMES[SHOOTOUT_SPEC.id] = SHOOTOUT_SPEC
+
+# Tetris (set 1, Atari Games 1988) — MAME ROM_START( atetris )
+ATETRIS_SPEC = GameSpec(
+    id="atetris",
+    title="Tetris (set 1)",
+    zip_name="atetris.zip",
+    rom_dir="rom/atetris",
+    extra_entries="games/atetris/extra_entries.txt",
+    missing_file="faltantes_atetris.txt",
+    state_file="resume_atetris.bin",
+    exe_name="games/atetris.exe",
+    cfg_path="games/atetris/atetris.cfg",
+    display_name="Tetris",
+    set_name="atetris",
+    year=1988,
+    manufacturer="Atari Games",
+    hardware="MOS 6502 + Slapstic + 2x POKEY",
+    directions=4,
+    num_buttons=1,
+    btn1_label="Rotate",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="m6502",
+    decrypt="",
+    rom_base=0x4000,
+    noreturn_rst=frozenset(),
+    noreturn_calls=frozenset(),
+    initial_seeds=(),
+    region_sizes={
+        "maincpu": 0xC000,   # 48 KB flat code space: Bank 1 (0x4000..0x7FFF) + Fixed (0x8000..0xFFFF)
+        "tiles":   0x10000,  # 64 KB 8x8 4-bpp packed MSB tiles
+    },
+    roms={
+        "maincpu": [
+            RomEntry("136066-1100.45f", 0x0000, 0x10000, 0x2ACBDB09, "5e1189227f26563fd3e5372121ea5c915620f892",
+                     chunks=[(0x4000, 0x0000, 0xC000)]),
+        ],
+        "tiles": [
+            RomEntry("136066-1101.35a", 0x0000, 0x10000, 0x84A1939F, "d8577985fc8ed4e74f74c68b7c00c4855b7c3270"),
+        ],
+    },
+    c_units=[
+        ("games/atetris/slapstic.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/atetris/pokey.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/atetris/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/atetris/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/atetris/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/atetris/game_atetris.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/atetris"],
+)
+
+GAMES[ATETRIS_SPEC.id] = ATETRIS_SPEC
+
+# Crime Fighters (World 2 players, Konami GX821 1989) — MAME ROM_START( crimfght )
+CRIMFGHT_SPEC = GameSpec(
+    id="crimfght",
+    title="Crime Fighters (World 2 players)",
+    zip_name="crimfght.zip",
+    rom_dir="rom/crimfght",
+    extra_entries="games/crimfght/extra_entries.txt",
+    missing_file="faltantes_crimfght.txt",
+    state_file="resume_crimfght.bin",
+    exe_name="games/crimfght.exe",
+    cfg_path="games/crimfght/crimfght.cfg",
+    display_name="Crime Fighters",
+    set_name="crimfght",
+    year=1989,
+    manufacturer="Konami",
+    hardware="Konami 052001 + Z80 + YM2151 + K007232",
+    directions=8,
+    num_buttons=3,
+    btn1_label="Punch",
+    btn2_label="Kick",
+    btn3_label="Jump",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="konami",
+    bank_start=0x6000,
+    bank_end=0x8000,
+    bank_layout="contra",
+    bank_shift=0,
+    bank_mask=0x0F,
+    sound_cpu="z80",
+    sound_extra_entries="games/crimfght/sound_extra_entries.txt",
+    sound_missing_file="faltantes_crimfght_sound.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x20000,   # 128 KB (16 x 8 KB banks; 0x18000..0x1FFFF fixed at 0x8000..0xFFFF)
+        "audiocpu": 0x08000,   # 32 KB Z80 sound ROM
+        "k052109":  0x80000,   # 512 KB 8x8 4-bpp tiles (ROM_LOAD32_WORD)
+        "k051960":  0x100000,  # 1 MB 16x16 4-bpp sprites (ROM_LOAD32_WORD)
+        "k007232":  0x40000,   # 256 KB 7-bit PCM samples
+        "proms":    0x00100,   # 256 B priority encoder (unused)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("821r02.f24", 0x00000, 0x20000, 0x4ECDD923, "78e5260c4bb9b18d7818fb6300d7e1d3a577fb63"),
+        ],
+        "audiocpu": [
+            RomEntry("821l01.h4",  0x00000, 0x08000, 0x0FACA89E, "21c9c6d736b398a29e8709e1187c5bf3cacdc99d"),
+        ],
+        "k052109": [
+            RomEntry("821k06.k13", 0x00000, 0x40000, 0xA1EADB24, "ca305b904b34e03918ad07281fda86ad63caa44f"),
+            RomEntry("821k07.k19", 0x00002, 0x40000, 0x060019FA, "c3bca007aaa5f1c534d2a75fe4f96d01a740dd58"),
+        ],
+        "k051960": [
+            RomEntry("821k04.k2",  0x00000, 0x80000, 0x00E0291B, "39d5db6cf36826e47cdf5308eff9bfa8afc82050"),
+            RomEntry("821k05.k8",  0x00002, 0x80000, 0xE09EA05D, "50ac9a2117ce63fe774c48d769ec445a83f1269e"),
+        ],
+        "k007232": [
+            RomEntry("821k03.e5",  0x00000, 0x40000, 0xFEF8505A, "5c5121609f69001838963e961cb227d6b64e4f5f"),
+        ],
+        "proms": [
+            RomEntry("821a08.i15", 0x00000, 0x00100, 0x7DA55800, "3826f73569c8ae0431510a355bdfa082152b74a5"),
+        ],
+    },
+    c_units=[
+        ("games/crimfght/ym2151.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/k007232.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/k052109.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/k051960.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/crimfght/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/crimfght/game_crimfght.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/crimfght"],
+)
+
+GAMES[CRIMFGHT_SPEC.id] = CRIMFGHT_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

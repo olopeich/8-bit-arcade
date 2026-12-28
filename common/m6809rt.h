@@ -83,6 +83,7 @@ struct M6809CPU {
     M6809WriteCb   hw_write;
     M6809RamExecCb ram_exec;
     M6809KeyCb     dispatch_key_cb;
+    void         (*set_lines)(M6809CPU *c, uint8_t val);
     void          *hw_ctx;
 
     /* Runtime stop & missing jump-target tracking */
@@ -320,6 +321,94 @@ static inline uint16_t m6809_lea_us(M6809CPU *c, uint16_t ea, int is_s) {
 static inline void m6809_abx(M6809CPU *c) {
     c->x = (uint16_t)(c->x + c->d.b);
 }
+
+/* 16-bit single-operand ALU helpers (Konami 052001 / HD6309 native) */
+static inline uint16_t m6809_clr16(M6809CPU *c) {
+    c->cc = (uint8_t)((c->cc & ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C)) | M6809_CC_Z);
+    return 0u;
+}
+
+static inline uint16_t m6809_neg16(M6809CPU *c, uint16_t v) {
+    uint32_t r = 0u - (uint32_t)v;
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, 0u, v, r);
+}
+
+static inline uint16_t m6809_inc16(M6809CPU *c, uint16_t v) {
+    uint32_t r = (uint32_t)v + 1u;
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, v, 1u, r);
+}
+
+static inline uint16_t m6809_dec16(M6809CPU *c, uint16_t v) {
+    uint32_t r = (uint32_t)v - 1u;
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, v, 1u, r);
+}
+
+static inline uint16_t m6809_dec16_nzv(M6809CPU *c, uint16_t v) {
+    uint32_t r = (uint32_t)v - 1u;
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V, v, 1u, r);
+}
+
+static inline uint8_t m6809_dec8_nzv(M6809CPU *c, uint8_t v) {
+    uint32_t r = (uint32_t)v - 1u;
+    return m6809_set_flags8(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V, v, 1u, r);
+}
+
+static inline void m6809_tst16(M6809CPU *c, uint16_t v) {
+    (void)m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V, 0u, v, v);
+}
+
+static inline uint16_t m6809_lsr16(M6809CPU *c, uint16_t v) {
+    c->cc = (uint8_t)((c->cc & ~M6809_CC_C) | ((v & 1u) ? M6809_CC_C : 0u));
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z, 0u, (uint16_t)(v >> 1), (uint32_t)(v >> 1));
+}
+
+static inline uint16_t m6809_ror16(M6809CPU *c, uint16_t v) {
+    uint8_t old_c = (uint8_t)(c->cc & M6809_CC_C);
+    uint16_t r = (uint16_t)((v >> 1) | (old_c ? 0x8000u : 0u));
+    c->cc = (uint8_t)((c->cc & ~M6809_CC_C) | ((v & 1u) ? M6809_CC_C : 0u));
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z, 0u, r, r);
+}
+
+static inline uint16_t m6809_asr16(M6809CPU *c, uint16_t v) {
+    uint16_t r = (uint16_t)(((int16_t)v) >> 1);
+    c->cc = (uint8_t)((c->cc & ~M6809_CC_C) | ((v & 1u) ? M6809_CC_C : 0u));
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z, 0u, r, r);
+}
+
+static inline uint16_t m6809_asl16(M6809CPU *c, uint16_t v) {
+    uint32_t r = (uint32_t)v << 1;
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, v, v, r);
+}
+
+static inline uint16_t m6809_rol16(M6809CPU *c, uint16_t v) {
+    uint8_t old_c = (uint8_t)(c->cc & M6809_CC_C);
+    uint32_t r = ((uint32_t)v << 1) | (old_c ? 1u : 0u);
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, v, v, r);
+}
+
+static inline uint8_t m6809_abs8(M6809CPU *c, uint8_t v) {
+    uint32_t r = ((int8_t)v >= 0) ? (uint32_t)v : (0u - (uint32_t)v);
+    return m6809_set_flags8(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, 0u, v, r);
+}
+
+static inline uint16_t m6809_abs16(M6809CPU *c, uint16_t v) {
+    uint32_t r = ((int16_t)v >= 0) ? (uint32_t)v : (0u - (uint32_t)v);
+    return m6809_set_flags16(c, M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C, 0u, v, r);
+}
+
+/* Konami 052001 multi-cycle / special instructions (implemented in m6809rt.c) */
+void     m6809_konami_exgtfr(M6809CPU *c, uint8_t param);
+void     m6809_konami_lmul(M6809CPU *c);
+void     m6809_konami_divx(M6809CPU *c);
+void     m6809_konami_move(M6809CPU *c);
+void     m6809_konami_bmove(M6809CPU *c);
+void     m6809_konami_bset(M6809CPU *c);
+void     m6809_konami_bsetw(M6809CPU *c);
+uint16_t m6809_lsrdi(M6809CPU *c, uint16_t v, uint8_t count);
+uint16_t m6809_rordi(M6809CPU *c, uint16_t v, uint8_t count);
+uint16_t m6809_asrdi(M6809CPU *c, uint16_t v, uint8_t count);
+uint16_t m6809_asldi(M6809CPU *c, uint16_t v, uint8_t count);
+uint16_t m6809_roldi(M6809CPU *c, uint16_t v, uint8_t count);
 
 static inline void m6809_sex(M6809CPU *c) {
     uint16_t r = (uint16_t)(int16_t)(int8_t)c->d.b;

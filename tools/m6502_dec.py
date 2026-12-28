@@ -209,9 +209,9 @@ _OPCODES: Dict[int, Tuple[str, str, int, int, bool]] = {
 _BRANCHES = {"BCC", "BCS", "BEQ", "BMI", "BNE", "BPL", "BVC", "BVS"}
 
 
-def decode_m6502(mem: bytes, pc: int) -> M6502Instr:
+def decode_m6502(mem: bytes, pc: int, opcodes: Optional[bytes] = None) -> M6502Instr:
     pc &= 0xFFFF
-    op = mem[pc]
+    op = opcodes[pc] if opcodes is not None else mem[pc]
     info = _OPCODES.get(op)
     if info is None:
         return M6502Instr(
@@ -221,7 +221,7 @@ def decode_m6502(mem: bytes, pc: int) -> M6502Instr:
         )
 
     mnem, mode, size, cycles, penalty = info
-    raw = bytes(mem[(pc + i) & 0xFFFF] for i in range(size))
+    raw = bytes([op]) + bytes(mem[(pc + i) & 0xFFFF] for i in range(1, size))
 
     operand: Optional[int] = None
     target: Optional[int] = None

@@ -266,6 +266,15 @@ def analyze(
 
             break
 
+    # Ensure a block boundary also exists right after the 1-instruction Z80 EI delay slot,
+    # regardless of CFG traversal order, so tight `EI; NOP; ...; DI` polling windows service IRQs.
+    for pc, ins in res.instructions.items():
+        if ins.op in DISPATCH_AFTER_OPS:
+            slot_pc = pc + ins.size
+            slot_ins = res.instructions.get(slot_pc)
+            if slot_ins is not None and slot_ins.flow == "fallthrough":
+                res.block_starts.add(slot_pc + slot_ins.size)
+
     # Build ordered basic blocks split on every decoded block_start
     valid_starts = sorted(a for a in res.block_starts if a in res.instructions)
     res.block_starts = set(valid_starts)

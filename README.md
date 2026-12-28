@@ -1,10 +1,10 @@
 # 8-bit Arcade Recomp / Decomp
 
-A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803 / Hitachi HD63701**, **MOS 6502 / Ricoh RP2A03**, and **Signetics 2650**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
+A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Konami 052001**, **Motorola M6803 / Hitachi HD63701**, **MOS 6502 / Ricoh RP2A03**, and **Signetics 2650**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **32** games (with **33** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **35** games (with **30** more pending):
 
-### Supported Games (32)
+### Supported Games (35)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Crazy Climber** | `cclimber.zip` | US set 1, Nichibutsu 1980, opcode-encrypted Z80 @ 3.07 MHz, twin-stick controls, AY-3-8910 PSG + 4-bit R-2R DAC PCM voices, `256×224` `ROT0`, **60.00 Hz**, 16 files |
 | **Crazy Kong** | `ckong.zip` | Kyoei / Falcon, Nichibutsu *Crazy Climber* hardware, Z80 + AY-3-8910, **60.00 Hz**, 16 files |
 | **Crazy Kong Part II** | `ckongpt2.zip` | Falcon, Nichibutsu *Crazy Climber* hardware, improved colors & extra attract screen, **60.00 Hz**, 17 files |
+| **Crime Fighters** | `crimfght.zip` | World 2 players, Konami GX821 1989, banked Konami 052001 @ 3.0 MHz + Z80 @ 3.58 MHz sound, K052109 tilemaps + K051960/K051937 sprites, YM2151 OPM + K007232 dual-channel PCM, `320×224` `ROT0`, **59.17 Hz**, 11 files |
 | **Do! Run Run** | `dorunrun.zip` | Universal 1984, dual Z80 @ 4.0 MHz, 4× SN76489A PSG, `240×192` `ROT0`, **59.66 Hz**, 12 files |
 | **Donkey Kong** | `dkong.zip` | US set 1, Nintendo TKG-04 hardware, Z80 + I8035, **60.61 Hz**, 15 files |
 | **Donkey Kong Jr.** | `dkongjr.zip` | US set F-2, Nintendo TKG-04 hardware, 24 KB interleaved ROM, 512 tiles, **60.61 Hz**, 12 files |
@@ -35,15 +36,17 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 13 files |
 | **Psychic 5** | `psychic5.zip` | Japan, Jaleco / NMK 1987, Z80 main + Z80 sound, dual YM2203 OPN, 768-color Jaleco blend, `16×16`/`32×32` sprites, `224×256` `ROT270`, **54.00 Hz**, 10 files |
 | **Rally-X** | `rallyx.zip` | Namco 1980, Z80 @ 3.072 MHz, Namco 3-voice WSG + discrete `BANG` explosion circuit, `288×224` `ROT0`, **60.61 Hz**, 10 files |
+| **Shoot Out** | `shootout.zip` | US, Data East USA 1985 (`DE-0219`), banked DECO 222 (opcode-encrypted MOS 6502) @ 2.00 MHz + MOS 6502 sound @ 1.50 MHz, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz**, 14 files |
 | **Splatterhouse** | `splatter.zip` | World SH3, Namco System 1 1988, triple MC6809E @ 1.54 MHz + HD63701V0 MCU, CUS117 MMU, CUS116/CUS123/CUS39 video, YM2151 OPM + Namco CUS30 stereo PSG + dual 8-bit DAC (3.3 kHz LPF), `288×224` `ROT180`, **60.61 Hz**, 30 files |
+| **Tetris (set 1)** | `atetris.zip` | Atari Games 1988, MOS 6502 @ 1.79 MHz + Atari Slapstic (`137412-101`), dual Atari POKEY, `336×240` `ROT0`, **59.92 Hz**, 2 files |
 | **Trojan** | `trojan.zip` | US set 1, Capcom 1986, banked Z80 main + Z80 sound + Z80 ADPCM, dual YM2203 OPN + OKI MSM5205 ADPCM, `256×240` `ROT0`, **55.41 Hz**, 27 files |
 | **Vs. Super Mario Bros.** | `suprmrio.zip` | Nintendo VS. UniSystem 1986, Ricoh RP2A03/MOS 6502 @ 1.79 MHz, RP2C04-0004 PPU with Sprite 0 Hit & 4-screen VRAM, 5-channel RP2A03 APU, `256×240` `ROT0`, **60.10 Hz**, 6 files |
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (33)
+### Pending Games (30)
 
-Grouped by hardware reuse against the current drivers and runtime (**6** direct reuse/trivial, **8** easy, **14** moderate, **5** hard / new 8-bit CPU architecture):
+Grouped by hardware reuse against the current drivers and runtime (**6** direct reuse/trivial, **7** easy, **13** moderate, **4** hard / new 8-bit CPU architecture):
 
 #### Tier 1 — Direct Board Reuse / Trivial (6)
 
@@ -56,7 +59,7 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Gun.Smoke** | `gunsmoke.zip` | Capcom 1985, dual Z80 @ 3.00 MHz, dual YM2203 OPN, `256×224` `ROT270`, **59.64 Hz** | Reuses `commando` (dual Z80 + dual YM2203 OPN); video driver |
 | **Hyper Dyne Side Arms** | `sidearms.zip` | Capcom 1986, Z80 @ 8.00 MHz + Z80 @ 4.00 MHz sound, dual YM2203 OPN, `384×224` `ROT0`, **61.04 Hz** | Reuses `commando` / `blktiger` (dual Z80 + dual YM2203 OPN); video driver |
 
-#### Tier 2 — Easy (8)
+#### Tier 2 — Easy (7)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
@@ -67,9 +70,8 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Amidar** | `amidar.zip` | Konami 1982, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
 | **Frogger** | `frogger.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
 | **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family base); new video/driver |
-| **Shoot Out** | `shootout.zip` | Data East 1985, DECO 222 (encrypted 6502) @ 2.00 MHz + MOS 6502 @ 1.50 MHz sound, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz** | Existing 6502 (`suprmrio`) & YM2203; add DECO 222 decrypt + video/driver |
 
-#### Tier 3 — Moderate (14)
+#### Tier 3 — Moderate (13)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
@@ -77,8 +79,7 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Renegade** | `renegade.zip` | Technos Japan 1986, MC6809 @ 6.00 MHz + MOS 6502 @ 1.50 MHz + MC68705P5 MCU, YM3526 OPL + OKI MSM5205 ADPCM, `256×238` `ROT0`, **57.44 Hz** | Existing MC6809, 6502, MC68705P5 & MSM5205; missing **YM3526 OPL** core + mixed-CPU host |
 | **Bubble Bobble** | `bublbobl.zip` | Taito 1986, triple Z80 (6.00/6.00/3.00 MHz) + MC6801U4 MCU, YM2203 OPN + YM3526 OPL, `256×224` `ROT0`, **59.19 Hz** | Existing triple Z80, M6801/M6803 & YM2203; missing **YM3526 OPL** core + video |
 | **Pang** | `pang.zip` | Mitchell 1989, Z80 @ 8.00 MHz (Kabuki encrypted), YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz** | Existing Z80 & MSM6295; missing **Kabuki decryption** + **YM2413 OPLL** core + video |
-| **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 (`suprmrio`); missing **POKEY** core + trackball/video |
-| **Tetris (set 1)** | `atetris.zip` | Atari Games 1988, MOS 6502 @ 1.79 MHz + Atari Slapstic (`137412-101`), dual Atari POKEY, `336×240` `ROT0`, **59.92 Hz** | Existing MOS 6502 (`suprmrio`); missing **POKEY** core + Slapstic banking/video |
+| **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 & POKEY (`atetris`); missing trackball/video |
 | **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** | Existing MC6809 & SN76489A; missing **Konami-1 decrypt** + **VLM5030** speech + video |
 | **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** | Existing Z80 & RP2A03 (`suprmrio`); missing **VLM5030** speech + dual-screen host/video |
 | **Galaxian** | `galaxian.zip` | Namco 1979, Z80 @ 3.07 MHz, discrete custom sound, `768×224` `ROT90`, **60.61 Hz** | Existing Z80; missing **custom discrete sound** + starfield/video |
@@ -88,15 +89,14 @@ Grouped by hardware reuse against the current drivers and runtime (**6** direct 
 | **Galaga** | `galaga.zip` | Namco 1981, triple Z80 @ 3.07 MHz + MB8843/MB8844 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** | Existing triple Z80 & WSG (`rallyx`); missing **MB8843/44 MCUs (or HLE)** + discrete sound |
 | **Xevious** | `xevious.zip` | Namco 1982, triple Z80 @ 3.07 MHz + MB8842/43/44 MCUs, Namco WSG + discrete, `288×224` `ROT90`, **60.61 Hz** | Existing triple Z80 & WSG (`rallyx`); missing **MB8842/43/44 MCUs (or HLE)** + discrete sound |
 
-#### Tier 4 — Hard / New 8-bit CPU Architecture (5)
+#### Tier 4 — Hard / New 8-bit CPU Architecture (4)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
 | **Hunchback (DK conversion)** | `hunchbkd.zip` | Century Electronics 1983 (*Donkey Kong* hardware), Signetics 2650 @ 1.54 MHz + I8035/MB8884 @ 6.00 MHz sound, discrete sound, `256×224` `ROT270`, **60.61 Hz** | Existing **Signetics 2650** (`hunchbak`) + `dkong` video, I8035 & discrete sound |
 | **Hunchback (Scramble hardware)** | `hunchbks.zip` | Century Electronics 1983 (*Scramble* hardware), Signetics 2650 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `256×224` `ROT90`, **60.61 Hz** | Existing **Signetics 2650** (`hunchbak`) + AY-3-8910; missing *Scramble* video/driver |
 | **Hunchback (Galaxian hardware)** | `hunchbkg.zip` | Century Electronics 1983 (*Galaxian* hardware), Signetics 2650 @ 1.54 MHz, discrete sound, `256×224` `ROT90`, **60.61 Hz** | Existing **Signetics 2650** (`hunchbak`); missing *Galaxian* video & discrete sound |
-| **Crime Fighters** | `crimfght.zip` | Konami 1989, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K007232 PCM, `320×224` `ROT0`, **59.19 Hz** | Missing **Konami custom CPU** pipeline/runtime + **K007232** PCM |
-| **Vendetta / Crime Fighters 2 (Japan)** | `vendettj.zip` | Konami 1991, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K053260 KDSC, `304×224` `ROT0`, **59.19 Hz** | Missing **Konami custom CPU** pipeline/runtime + **K053260** KDSC |
+| **Vendetta / Crime Fighters 2 (Japan)** | `vendettj.zip` | Konami 1991, Konami custom CPU @ 12.00 MHz + Z80 @ 3.58 MHz sound, YM2151 OPM + K053260 KDSC, `304×224` `ROT0`, **59.19 Hz** | Existing **Konami 052001** (`crimfght`), Z80 & YM2151; missing **K053260** KDSC + video |
 
 The generated executables run natively on Windows with hardware-accurate graphics, palette PROMs / RAM palettes, audio synthesis, a built-in MAME-style OpenGL CRT shader with VSync, gamepad support, and **zero external runtime dependencies**.
 
@@ -138,7 +138,7 @@ This project **never probes or uses any system-installed Python or C compiler**.
 
 | Tool | Pinned Version | Size | Purpose & Download Source |
 | --- | --- | --- | --- |
-| **Python Embeddable (x64)** | **`3.12.10`** | ~11 MB | ROM validator, 8-bit CPU analyzer/transpiler (Z80, MC6809, M6803, MOS 6502, Signetics 2650), and incremental builder (stdlib only — **zero `pip` packages**). [python.org](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) → `toolchain/python/` |
+| **Python Embeddable (x64)** | **`3.12.10`** | ~11 MB | ROM validator, 8-bit CPU analyzer/transpiler (Z80, MC6809, Konami 052001, M6803, MOS 6502, Signetics 2650), and incremental builder (stdlib only — **zero `pip` packages**). [python.org](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) → `toolchain/python/` |
 | **`w64devkit` (x64)** | **`2.11.0`** (GCC **`16.2.0`**) | ~68.8 MB | Compiles generated C and hardware runtime into `<game>.exe`. [`skeeto/w64devkit` v2.11.0](https://github.com/skeeto/w64devkit/releases/download/v2.11.0/w64devkit-x64-2.11.0.7z.exe) → `toolchain/w64devkit/` |
 
 ### Runtime Dependencies (`<game>.exe`)
@@ -165,12 +165,12 @@ The codebase separates **shared multi-architecture 8-bit CPU infrastructure** (c
   - `build.py`, `launcher.py`, `discover.py`: incremental parallel build/toolchain manager, fullscreen Win32 arcade launcher, and automated headless jump-target discovery tool.
   - `games.py`: declarative game registry (ROM hashes, memory/RST rules, C build units).
   - `romload.py`: generic CRC32/SHA-1 validator (supports folders and `.zip` archives).
-  - `z80_dec.py` / `m6809_dec.py` / `m6803_dec.py` / `m6502_dec.py` / `s2650_dec.py`: complete Z80, Motorola MC6809, Motorola M6803, MOS 6502/RP2A03, and Signetics 2650 instruction decoders (including indexed/indirect/PCR modes and cycle counts).
-  - `analyze.py` / `z80_banked_analyze.py` / `m6809_analyze.py` / `m6803_analyze.py` / `m6502_analyze.py` / `s2650_analyze.py`: recursive-descent CFG analyzers handling non-returning inline jump tables (`RST 0x28` / `0x30`, `JSR JumpEngine`), looping-op dispatch splits (`LDIR`, `LDDR`, `EI`, `CLI`, `WAI`, `HALT`, `CPSU`, `LPSU`), and bank-aware 24-bit `bank:pc` addressing for both Z80 and MC6809.
-  - `harvest.py`: automatic iterative static jump-table harvester for flat/banked Z80 (`RST` inline tables, `JP (HL)`, helper dispatchers), MC6809 (`[A/B, X/U/Y]`, loaded-pointer `,reg`, 2-level nested tables, unique-bank probes), and Signetics 2650 (`BXA`/`BSXA` branch tables & indirect pointers) with strict `0`-illegal-instruction validation.
-  - `transpile.py` / `m6809_transpile.py` / `m6803_transpile.py` / `m6502_transpile.py` / `s2650_transpile.py`: Z80-to-C (flat and sharded banked), sharded parallel MC6809-to-C, M6803-to-C, MOS 6502-to-C, and Signetics 2650-to-C code generators emitting `switch` dispatchers.
+  - `z80_dec.py` / `m6809_dec.py` / `konami_dec.py` / `m6803_dec.py` / `m6502_dec.py` / `s2650_dec.py`: complete Z80, Motorola MC6809, Konami 052001, Motorola M6803, MOS 6502/RP2A03, and Signetics 2650 instruction decoders (including indexed/indirect/PCR modes and cycle counts).
+  - `analyze.py` / `z80_banked_analyze.py` / `m6809_analyze.py` / `m6803_analyze.py` / `m6502_analyze.py` / `s2650_analyze.py`: recursive-descent CFG analyzers handling non-returning inline jump tables (`RST 0x28` / `0x30`, `JSR JumpEngine`), looping-op dispatch splits (`LDIR`, `LDDR`, `EI`, `CLI`, `WAI`, `HALT`, `CPSU`, `LPSU`), and bank-aware 24-bit `bank:pc` addressing for Z80, MC6809, and Konami 052001 (with `SETLN` static bank tracking).
+  - `harvest.py`: automatic iterative static jump-table harvester for flat/banked Z80 (`RST` inline tables, `JP (HL)`, helper dispatchers), MC6809 / Konami 052001 (`[A/B, X/U/Y]`, loaded-pointer `,reg`, 2-level nested tables, unique-bank probes), and Signetics 2650 (`BXA`/`BSXA` branch tables & indirect pointers) with strict `0`-illegal-instruction validation.
+  - `transpile.py` / `m6809_transpile.py` / `m6803_transpile.py` / `m6502_transpile.py` / `s2650_transpile.py`: Z80-to-C (flat and sharded banked), sharded parallel MC6809/Konami 052001-to-C, M6803-to-C, MOS 6502-to-C, and Signetics 2650-to-C code generators emitting `switch` dispatchers.
 - **Shared C Runtime (`common/`)**:
-  - `cpurt.h / .c`, `m6809rt.h / .c`, `m6803rt.h / .c`, `m6502rt.h / .c`, & `s2650rt.h / .c`: exact Z80, MC6809, M6803 (with internal RAM & Port 1/2 DDR/data registers), MOS 6502 / RP2A03 (with optional BCD disable and page-wrap bugs), and Signetics 2650 (with 8 KB paging, `RAS[8]`, `PSU`/`PSL`, `FLAG`/`SENSE`, and register-bank swap) ALU/flag/interrupt semantics.
+  - `cpurt.h / .c`, `m6809rt.h / .c`, `m6803rt.h / .c`, `m6502rt.h / .c`, & `s2650rt.h / .c`: exact Z80, MC6809 / Konami 052001 (including `SETLN`, `BMOVE`/`MOVE`/`BSET`/`LMUL`/`DIVX`/`DBJNZ`/`DXJNZ`), M6803 (with internal RAM & Port 1/2 DDR/data registers), MOS 6502 / RP2A03 (with optional BCD disable and page-wrap bugs), and Signetics 2650 (with 8 KB paging, `RAS[8]`, `PSU`/`PSL`, `FLAG`/`SENSE`, and register-bank swap) ALU/flag/interrupt semantics.
   - `m68705.h / .c` & `taito68705.h / .c`: clean-room Motorola **MC68705P5** MCU interpreter and standard Taito/Technos semaphore interface (`data_r`/`data_w`/`reset_w`/Port B latch control).
   - `cpu_host.h`, `cpu_host_z80.c`, `cpu_host_m6809.c`, `cpu_host_m6502.c`, `cpu_host_s2650.c`: CPU-agnostic host interface decoupling the frontend from the main CPU architecture (dual-CPU titles supply their own `CpuHost` implementation).
   - `game_api.h`: minimal `GameDriver` vtable decoupling the frontend from hardware specifics (supporting 1-, 2-, or 3-button layouts and optional difficulty DIP switches).

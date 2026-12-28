@@ -53,17 +53,22 @@ def _emit_indexed_ea(idx: Dict[str, Any]) -> List[str]:
 
     if kind == "ext_ind":
         return [f"uint16_t _ea = m6809_r16(c, 0x{off & 0xFFFF:04X}u);"]
+    if kind == "dir_ind":
+        return [f"uint16_t _ea = m6809_r16(c, (uint16_t)(((uint16_t)c->dp << 8) | 0x{off & 0xFF:02X}u));"]
 
     if kind == "const_off":
         base = f"(uint16_t)({rc} + ({off}))"
     elif kind == "zero":
-        base = rc
+        base = f"0x{idx['pc_rel_ea']:04X}u" if reg == "PC" else rc
     elif kind == "acc_a":
-        base = f"(uint16_t)({rc} + (int16_t)(int8_t)c->d.a)"
+        pc_base = f"0x{idx['pc_rel_ea']:04X}u" if reg == "PC" else rc
+        base = f"(uint16_t)({pc_base} + (int16_t)(int8_t)c->d.a)"
     elif kind == "acc_b":
-        base = f"(uint16_t)({rc} + (int16_t)(int8_t)c->d.b)"
+        pc_base = f"0x{idx['pc_rel_ea']:04X}u" if reg == "PC" else rc
+        base = f"(uint16_t)({pc_base} + (int16_t)(int8_t)c->d.b)"
     elif kind == "acc_d":
-        base = f"(uint16_t)({rc} + c->d.d)"
+        pc_base = f"0x{idx['pc_rel_ea']:04X}u" if reg == "PC" else rc
+        base = f"(uint16_t)({pc_base} + c->d.d)"
     elif kind == "off8" or kind == "off16":
         base = f"(uint16_t)({rc} + ({off}))"
     elif kind == "pc8" or kind == "pc16":
@@ -183,6 +188,22 @@ def _emit_instr(
         flush(ins.cycles)
         lines.append(f"c->last_key = 0x{key:06X}u;")
         lines.extend(_emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu))
+        return lines, 0, True
+
+    if op in ("DBJNZ", "DXJNZ"):
+        assert ins.target is not None
+        flush(ins.cycles)
+        if op == "DBJNZ":
+            lines.append("c->d.b = m6809_dec8_nzv(c, c->d.b);")
+        else:
+            lines.append("c->x = m6809_dec16_nzv(c, c->x);")
+        lines.append("if (m6809_cc_ne(c)) {")
+        lines.append(f"    c->last_key = 0x{key:06X}u;")
+        for tl in _emit_transfer(cur_bank, cur_pc, ins.target, block_start_set, bank_start, bank_end, ins.target <= cur_pc, is_mmu):
+            lines.append(f"    {tl}")
+        lines.append("}")
+        lines.append(f"c->pc = 0x{next_pc:04X}u;")
+        lines.append("goto dispatch;")
         return lines, 0, True
 
     if ins.flow == "cond_jump":
@@ -311,6 +332,96 @@ def _emit_instr(
         return ["m6809_sex(c);"], block_cyc + ins.cycles, False
     if op == "ABX":
         return ["m6809_abx(c);"], block_cyc + ins.cycles, False
+    if op == "SETLN":
+        flush(ins.cycles)
+        if mode == "imm8":
+            lines.append(f"if (c->set_lines) c->set_lines(c, 0x{ins.imm:02X}u);")
+        else:
+            setup, ea = _emit_ea_setup(ins)
+            lines.append("{")
+            for sl in setup:
+                lines.append(f"    {sl}")
+            lines.append(f"    uint8_t _sl = m6809_r8(c, {ea});")
+            lines.append("    if (c->set_lines) c->set_lines(c, _sl);")
+            lines.append("}")
+        if bank_start <= cur_pc < bank_end:
+            lines.append(f"c->pc = 0x{next_pc:04X}u;")
+            lines.append("goto dispatch;")
+            return lines, 0, True
+        return lines, 0, False
+    if op == "KEXGTFR":
+        param = ins.imm & 0xFF
+        is_tfr = bool(param & 0x80)
+        src_r = param & 7
+        dst_r = (param >> 4) & 7
+        reads_pc = (src_r == 7) or (not is_tfr and dst_r == 7)
+        writes_pc = (dst_r == 7) or (not is_tfr and src_r == 7)
+        block_cyc += ins.cycles
+        if reads_pc:
+            lines.append(f"c->pc = 0x{next_pc:04X}u;")
+        lines.append(f"m6809_konami_exgtfr(c, 0x{param:02X}u);")
+        if writes_pc:
+            flush(0)
+            lines.append(f"c->last_key = 0x{key:06X}u;")
+            lines.append("goto dispatch;")
+            return lines, 0, True
+        return lines, block_cyc, False
+    if op == "LMUL":
+        return ["m6809_konami_lmul(c);"], block_cyc + ins.cycles, False
+    if op == "DIVX":
+        return ["m6809_konami_divx(c);"], block_cyc + ins.cycles, False
+    if op == "MOVE":
+        return ["m6809_konami_move(c);"], block_cyc + ins.cycles, False
+    if op == "BMOVE":
+        flush(ins.cycles)
+        lines.append("m6809_konami_bmove(c);")
+        return lines, 0, False
+    if op == "BSET":
+        flush(ins.cycles)
+        lines.append("m6809_konami_bset(c);")
+        return lines, 0, False
+    if op == "BSETW":
+        flush(ins.cycles)
+        lines.append("m6809_konami_bsetw(c);")
+        return lines, 0, False
+    if op == "ABS8":
+        rc = _REG8_C[reg]
+        return [f"{rc} = m6809_abs8(c, {rc});"], block_cyc + ins.cycles, False
+    if op == "ABS16":
+        return ["c->d.d = m6809_abs16(c, c->d.d);"], block_cyc + ins.cycles, False
+    if op in ("CLR16", "NEG16", "INC16", "DEC16", "TST16", "LSR16", "ROR16", "ASR16", "ASL16", "ROL16"):
+        fn = f"m6809_{op.lower()}"
+        if mode == "inh":
+            if op == "TST16":
+                return ["m6809_tst16(c, c->d.d);"], block_cyc + ins.cycles, False
+            if op == "CLR16":
+                return ["c->d.d = m6809_clr16(c);"], block_cyc + ins.cycles, False
+            return [f"c->d.d = {fn}(c, c->d.d);"], block_cyc + ins.cycles, False
+        setup, ea = _emit_ea_setup(ins)
+        lines.append("{")
+        for sl in setup:
+            lines.append(f"    {sl}")
+        if op == "TST16":
+            lines.append(f"    m6809_tst16(c, m6809_r16(c, {ea}));")
+        elif op == "CLR16":
+            lines.append(f"    m6809_w16(c, {ea}, m6809_clr16(c));")
+        else:
+            lines.append(f"    uint16_t _a = {ea}; m6809_w16(c, _a, {fn}(c, m6809_r16(c, _a)));")
+        lines.append("}")
+        return lines, block_cyc + ins.cycles, False
+    if op in ("LSRDI", "RORDI", "ASRDI", "ASLDI", "ROLDI"):
+        fn = f"m6809_{op.lower()}"
+        flush(ins.cycles)
+        if mode == "imm8":
+            lines.append(f"c->d.d = {fn}(c, c->d.d, 0x{ins.imm:02X}u);")
+        else:
+            setup, ea = _emit_ea_setup(ins)
+            lines.append("{")
+            for sl in setup:
+                lines.append(f"    {sl}")
+            lines.append(f"    uint16_t _a = {ea}; m6809_w16(c, _a, {fn}(c, m6809_r16(c, _a), c->d.a));")
+            lines.append("}")
+        return lines, 0, False
     if op == "ORCC":
         return [f"c->cc |= 0x{ins.imm:02X}u;"], block_cyc + ins.cycles, False
     if op == "ANDCC":

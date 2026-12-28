@@ -43,6 +43,8 @@ from tools.harvest import (
     harvest_z80_banked_entries,
     harvest_z80_entries,
 )
+from tools.m6809_dec import decode_m6809
+from tools.konami_dec import decode_konami
 from tools.m6809_analyze import (
     analyze_m6809,
     fmt_key,
@@ -144,7 +146,7 @@ def build_test_boot(
                     old.unlink()
         return [(p, ["-std=c11", "-O1", "-w"]) for p in gen_units]
 
-    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1", "konami"):
         units: List[Tuple[Path, List[str]]] = _collect_tb_m6809_shards("m6809_gen")
         added_cpurt = False
         if spec.sub_cpu == "m6809":
@@ -193,6 +195,8 @@ def build_test_boot(
             (Path("common/config.c"),       ["-std=c11", "-O2", "-Wall", "-Wextra"]),
             (Path("common/test_boot.c"),    ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ]
+        if spec.sound_cpu == "m6502":
+            units.append((out_dir / "m6502_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.cpu == "s2650":
         units = [
             (out_dir / "s2650_gen.c",         ["-std=c11", "-O1", "-w"]),
@@ -299,11 +303,12 @@ def main(argv: list[str] | None = None) -> int:
     ensure_sound_generated_c(spec, regions, out_dir, obj_dir)
     ensure_mcu_generated_c(spec, regions, out_dir, obj_dir)
     ensure_adpcm_generated_c(spec, regions, out_dir, obj_dir)
-    rom_img_6809 = build_m6809_rom_image(spec, main_rom) if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1") else None
+    rom_img_6809 = build_m6809_rom_image(spec, main_rom) if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1", "konami") else None
     rom_img_z80 = build_z80_rom_image(spec, main_rom) if (spec.cpu == "z80" and spec.bank_layout) else None
     for it in range(1, args.max_iters + 1):
-        if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
+        if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1", "konami"):
             assert rom_img_6809 is not None
+            _dec = decode_konami if spec.cpu == "konami" else decode_m6809
             added, addrs = merge_missing_into_extra_24(missing_path, extra_path, rom_img_6809, clear_missing=True)
             if added > 0:
                 print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(fmt_key(a) for a in addrs))
@@ -316,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
                     bank_write_addr=spec.bank_write_addr,
                     bank_shift=spec.bank_shift,
                     bank_mask=spec.bank_mask,
+                    decoder=_dec,
                 )
                 if new_map:
                     extra_map.update(new_map)
@@ -328,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                 bank_write_addr=spec.bank_write_addr,
                 bank_shift=spec.bank_shift,
                 bank_mask=spec.bank_mask,
+                decoder=_dec,
             )
             transpile_m6809(res, out_dir=out_dir, prefix="m6809_gen", func_name="game_m6809_run")
             write_m6809_report(res, out_dir / "analysis_report.txt", title=spec.title)
@@ -353,12 +360,14 @@ def main(argv: list[str] | None = None) -> int:
             if added > 0:
                 print(f"[ITER {it:2d}] Merged +{added}: " + ", ".join(f"0x{a:04X}" for a in addrs))
             extra_map_65 = {a: c for a, c in load_addr_file(extra_path) if rom_base <= a < rom_end} if extra_path.exists() else {}
+            op_tag_65 = hashlib.sha1(main_opcodes).hexdigest()[:12] if main_opcodes is not None else "plain"
             if not args.no_harvest and (it == 1 or added > 0):
                 new_map_65 = harvest_m6502_entries(
                     main_rom,
                     extra_map_65,
                     rom_base=rom_base,
                     noreturn_calls=spec.noreturn_calls,
+                    opcodes=main_opcodes,
                 )
                 if new_map_65:
                     extra_map_65.update(new_map_65)
@@ -370,11 +379,15 @@ def main(argv: list[str] | None = None) -> int:
                 rom_base=rom_base,
                 extra_entries=extra_addrs,
                 noreturn_calls=spec.noreturn_calls,
+                opcodes=main_opcodes,
             )
             transpile_m6502(res_65, out_dir=out_dir, prefix="m6502_gen", func_name="game_m6502_run")
             write_m6502_report(res_65, out_dir / "analysis_report.txt", title=spec.title)
             obj_dir.mkdir(parents=True, exist_ok=True)
-            (obj_dir / "extra_used.sha1").write_text(f"m6502-v2|{sha1_file(extra_path)}\n", encoding="utf-8")
+            (obj_dir / "extra_used.sha1").write_text(f"m6502-v3|{op_tag_65}|{sha1_file(extra_path)}\n", encoding="utf-8")
+
+            if spec.sound_cpu == "m6502":
+                ensure_sound_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)
 

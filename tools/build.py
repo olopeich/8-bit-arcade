@@ -36,6 +36,8 @@ from tools.m6502_analyze import analyze_m6502, merge_missing_into_extra_range
 from tools.m6502_transpile import transpile_m6502, write_m6502_report
 from tools.s2650_analyze import analyze_s2650, merge_missing_into_extra_s2650
 from tools.s2650_transpile import transpile_s2650, write_s2650_report
+from tools.m6809_dec import decode_m6809
+from tools.konami_dec import decode_konami
 from tools.m6809_analyze import (
     M6809RomImage,
     analyze_m6809,
@@ -198,6 +200,10 @@ CPU_UNITS: Dict[str, List[Tuple[str, List[str]]]] = {
         ("common/cpu_host_z80.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
     ],
     "m6809": [
+        ("common/m6809rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("common/cpu_host_m6809.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    "konami": [
         ("common/m6809rt.c",        ["-std=c11", "-O2", "-Wall", "-Wextra"]),
         ("common/cpu_host_m6809.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
     ],
@@ -417,7 +423,8 @@ def ensure_generated_c(
         gen_c = out_dir / "m6502_gen.c"
         extra_stamp = obj_dir / "extra_used.sha1"
         extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-        stamp_val = f"m6502-v2|{extra_hash}"
+        op_tag = hashlib.sha1(main_opcodes).hexdigest()[:12] if main_opcodes is not None else "plain"
+        stamp_val = f"m6502-v3|{op_tag}|{extra_hash}"
 
         need_gen = (
             force_harvest
@@ -438,13 +445,14 @@ def ensure_generated_c(
                 existing_map,
                 rom_base=rom_base,
                 noreturn_calls=spec.noreturn_calls,
+                opcodes=main_opcodes,
             )
             if new_map:
                 existing_map.update(new_map)
                 save_extra_entries(extra_path, existing_map)
                 added_count += len(new_map)
                 extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-                stamp_val = f"m6502-v2|{extra_hash}"
+                stamp_val = f"m6502-v3|{op_tag}|{extra_hash}"
                 print(
                     f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
                 )
@@ -464,6 +472,7 @@ def ensure_generated_c(
             rom_base=rom_base,
             extra_entries=extra_addrs,
             noreturn_calls=spec.noreturn_calls,
+            opcodes=main_opcodes,
         )
         transpile_m6502(res, out_dir=out_dir, prefix="m6502_gen", func_name="game_m6502_run")
         write_m6502_report(res, out_dir / "analysis_report.txt", title=spec.title)
@@ -553,7 +562,8 @@ def ensure_generated_c(
         )
         return True, added_count
 
-    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1", "konami"):
+        _dec = decode_konami if spec.cpu == "konami" else decode_m6809
         rom_img = build_m6809_rom_image(spec, main_rom)
         added_count, added_addrs = merge_missing_into_extra_24(
             missing_path, extra_path, rom_img, clear_missing=True
@@ -568,7 +578,8 @@ def ensure_generated_c(
         gen_c = out_dir / "m6809_gen.c"
         extra_stamp = obj_dir / "extra_used.sha1"
         extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-        stamp_val = f"sharded-v1|{extra_hash}"
+        stamp_prefix = "konami-v2" if spec.cpu == "konami" else "sharded-v1"
+        stamp_val = f"{stamp_prefix}|{extra_hash}"
 
         need_gen = (
             force_harvest
@@ -588,13 +599,14 @@ def ensure_generated_c(
                 bank_write_addr=spec.bank_write_addr,
                 bank_shift=spec.bank_shift,
                 bank_mask=spec.bank_mask,
+                decoder=_dec,
             )
             if new_map:
                 existing_map.update(new_map)
                 save_extra_entries_24(extra_path, existing_map)
                 added_count += len(new_map)
                 extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-                stamp_val = f"sharded-v1|{extra_hash}"
+                stamp_val = f"{stamp_prefix}|{extra_hash}"
                 print(
                     f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
                 )
@@ -615,6 +627,7 @@ def ensure_generated_c(
             bank_write_addr=spec.bank_write_addr,
             bank_shift=spec.bank_shift,
             bank_mask=spec.bank_mask,
+            decoder=_dec,
         )
         transpile_m6809(res, out_dir=out_dir, prefix="m6809_gen", func_name="game_m6809_run")
         write_m6809_report(res, out_dir / "analysis_report.txt", title=spec.title)
@@ -1136,6 +1149,67 @@ def ensure_sound_generated_c(
         )
         return True, 0
 
+    if spec.sound_cpu == "m6502":
+        snd_rom_base = spec.sound_rom_base
+        snd_rom_end = min(0x10000, snd_rom_base + len(snd_rom))
+        if spec.sound_missing_file and snd_extra is not None:
+            snd_missing = Path(spec.sound_missing_file)
+            added_count, added_addrs = merge_missing_into_extra_range(
+                snd_missing, snd_extra, snd_rom_base, snd_rom_end, clear_missing=True
+            )
+            if added_count > 0:
+                print(
+                    f"[MERGE-SND] ({spec.id}) +{added_count} entry/entries from '{snd_missing}' -> '{snd_extra}': "
+                    + ", ".join(f"0x{a:04X}" for a in added_addrs)
+                )
+        gen_h = out_dir / "m6502_sound_gen.h"
+        gen_c = out_dir / "m6502_sound_gen.c"
+        stamp = obj_dir / "sound_extra_used.sha1"
+        ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
+        rhash = hashlib.sha1(snd_rom).hexdigest()
+        stamp_val = f"m6502-snd-v1|{rhash}|{ehash}"
+        need_gen = (
+            force_harvest
+            or not gen_h.exists()
+            or not gen_c.exists()
+            or not stamp.exists()
+            or stamp.read_text(encoding="utf-8").strip() != stamp_val
+        )
+        if not need_gen:
+            return False, added_count
+        extra_map = {
+            a: c for a, c in load_addr_file(snd_extra)
+            if snd_rom_base <= a < snd_rom_end
+        } if (snd_extra and snd_extra.exists()) else {}
+        if auto_harvest and snd_extra is not None:
+            new_map = harvest_m6502_entries(
+                snd_rom, extra_map, rom_base=snd_rom_base
+            )
+            if new_map:
+                extra_map.update(new_map)
+                save_extra_entries(snd_extra, extra_map)
+                added_count += len(new_map)
+                ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
+                stamp_val = f"m6502-snd-v1|{rhash}|{ehash}"
+                print(
+                    f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'"
+                )
+        extra_addrs = sorted(extra_map.keys())
+        res = analyze_m6502(
+            snd_rom, rom_base=snd_rom_base, extra_entries=extra_addrs
+        )
+        fn_name = f"{spec.id}_sound_m6502_run"
+        transpile_m6502(res, out_dir=out_dir, prefix="m6502_sound_gen", func_name=fn_name)
+        write_m6502_report(res, out_dir / "sound_analysis_report.txt", title=f"{spec.title} (Sound M6502)")
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(stamp_val + "\n", encoding="utf-8")
+        pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
+        print(
+            f"[GEN-SND] ({spec.id}) M6502 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+            f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
+        )
+        return True, added_count
+
     if spec.sound_cpu == "s2650":
         ranges = ((0x0000, min(len(snd_rom), 0x8000)),)
         if spec.sound_missing_file and snd_extra is not None:
@@ -1198,11 +1272,21 @@ def ensure_sound_generated_c(
 
     if spec.sound_cpu != "z80":
         return False, 0
+    if spec.sound_missing_file and snd_extra is not None:
+        snd_missing = Path(spec.sound_missing_file)
+        added_count, added_addrs = merge_missing_into_extra(
+            snd_missing, snd_extra, len(snd_rom), clear_missing=True
+        )
+        if added_count > 0:
+            print(
+                f"[MERGE-SND] ({spec.id}) +{added_count} entry/entries from '{snd_missing}' -> '{snd_extra}': "
+                + ", ".join(f"0x{a:04X}" for a in added_addrs)
+            )
     gen_h = out_dir / "z80_sound_gen.h"
     gen_c = out_dir / "z80_sound_gen.c"
     stamp = obj_dir / "sound_extra_used.sha1"
     ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
-    stamp_val = f"z80-v2|{ehash}"
+    stamp_val = f"z80-v3|{ehash}"
 
     need_gen = (
         not gen_h.exists()
@@ -1211,7 +1295,7 @@ def ensure_sound_generated_c(
         or stamp.read_text(encoding="utf-8").strip() != stamp_val
     )
     if not need_gen:
-        return False, 0
+        return False, added_count
 
     extra_map = {a: c for a, c in load_addr_file(snd_extra) if 0 <= a < len(snd_rom)} if (snd_extra and snd_extra.exists()) else {}
     if snd_extra:
@@ -1225,7 +1309,7 @@ def ensure_sound_generated_c(
             extra_map.update(new_map)
             save_extra_entries(snd_extra, extra_map)
             ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
-            stamp_val = f"z80-v2|{ehash}"
+            stamp_val = f"z80-v3|{ehash}"
             print(f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'")
     extra_addrs = sorted(extra_map.keys())
     res = analyze(
@@ -1244,7 +1328,7 @@ def ensure_sound_generated_c(
         f"[GEN-SND] ({spec.id}) extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
         f"blocks={len(res.blocks)} | cov={pct:.2f}% | illegal={len(res.illegal_sites)}"
     )
-    return True, 0
+    return True, added_count
 
 
 def ensure_mcu_generated_c(
@@ -1452,7 +1536,7 @@ def build_exe(
                     old.unlink()
         return [(p, ["-std=c11", "-O1", "-w"]) for p in gen_units]
 
-    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1"):
+    if spec.cpu in ("m6809", "m6809_dual", "m6809_namcos1", "konami"):
         unit_defs: List[Tuple[Path, List[str]]] = _collect_m6809_shards("m6809_gen")
     elif spec.cpu == "m6502":
         unit_defs = [(out_dir / "m6502_gen.c", ["-std=c11", "-O1", "-w"])]
@@ -1486,6 +1570,10 @@ def build_exe(
     elif spec.sound_cpu == "m6803":
         unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
         unit_defs.append((out_dir / "m6803_sound_gen.c", ["-std=c11", "-O1", "-w"]))
+    elif spec.sound_cpu == "m6502":
+        if spec.cpu != "m6502":
+            unit_defs.append((Path("common/m6502rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+        unit_defs.append((out_dir / "m6502_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sound_cpu == "s2650":
         unit_defs.append((out_dir / "s2650_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     if spec.mcu_cpu == "hd63701":

@@ -100,12 +100,13 @@ static int m6809_host_load_cpu(const GameDriver *drv, const DkongConfig *cfg,
     if (cpu_size != sizeof(M6809CpuState)) {
         return 0;
     }
+    M6809CpuState st;
+    memcpy(&st, cpu_src, sizeof(st));
     g_drv = drv;
+    g_cpu.rom_bank = st.rom_bank;
     if (!drv->load_state_m6809(&g_cpu, cfg, missing_path, blob_src, blob_size)) {
         return 0;
     }
-    M6809CpuState st;
-    memcpy(&st, cpu_src, sizeof(st));
     g_cpu.d               = st.d;
     g_cpu.x               = st.x;
     g_cpu.y               = st.y;

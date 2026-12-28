@@ -11,6 +11,12 @@ from .analyze import load_addr_file, save_extra_entries
 from .m6502_dec import M6502Instr, decode_m6502
 
 _BLOCK_SPLIT_AFTER = {"CLI", "SEI", "PLP", "RTI", "JSR", "BRK"}
+_PRESERVE_ALL_FLAGS = {"STA", "STX", "STY", "NOP", "PHA", "PHP", "TXS", "CLI", "SEI", "CLD", "SED"}
+_PRESERVE_CV_FLAGS = {
+    "INC", "DEC", "INX", "DEX", "INY", "DEY",
+    "TAX", "TXA", "TAY", "TYA", "TSX",
+    "AND", "ORA", "EOR", "PLA",
+}
 
 
 @dataclass
@@ -72,12 +78,18 @@ def analyze_m6502(
     extra_entries: Iterable[int] = (),
     noreturn_calls: Iterable[int] = (),
     include_vectors: bool = True,
+    opcodes: bytes | None = None,
 ) -> M6502AnalysisResult:
     rom_base &= 0xFFFF
     rom_end = min(0x10000, rom_base + len(rom_bytes))
     mem = bytearray(0x10000)
     mem[rom_base:rom_end] = rom_bytes[: rom_end - rom_base]
     mem_b = bytes(mem)
+    op_mem_b: bytes | None = None
+    if opcodes is not None:
+        op_mem = bytearray(mem_b)
+        op_mem[rom_base:rom_end] = opcodes[: rom_end - rom_base]
+        op_mem_b = bytes(op_mem)
 
     def in_rom(addr: int) -> bool:
         return rom_base <= addr < rom_end
@@ -112,10 +124,20 @@ def analyze_m6502(
 
     while work:
         pc = work.popleft()
-        prev_ins: M6502Instr | None = None
+        known_z: int | None = None
+        known_c: int | None = None
+        known_v: int | None = None
+        last_cmp_z_means_c1: bool = False
+        at_merge: bool = False
         while in_rom(pc) and pc not in visited:
+            if at_merge:
+                known_z = None
+                known_c = None
+                known_v = None
+                last_cmp_z_means_c1 = False
+                at_merge = False
             visited.add(pc)
-            ins = decode_m6502(mem_b, pc)
+            ins = decode_m6502(mem_b, pc, opcodes=op_mem_b)
             res.instructions[pc] = ins
 
             if ins.flow == "illegal":
@@ -149,34 +171,39 @@ def analyze_m6502(
                         work.append(ins.target)
                 else:
                     res.external_targets.add(ins.target)
-                always_taken = False
-                if prev_ins is not None:
-                    if (
-                        ins.mnemonic == "BNE"
-                        and prev_ins.mnemonic in ("LDA", "LDX", "LDY")
-                        and prev_ins.mode == "imm"
-                        and prev_ins.operand not in (None, 0)
-                    ):
-                        always_taken = True
-                    elif (
-                        ins.mnemonic == "BEQ"
-                        and prev_ins.mnemonic in ("LDA", "LDX", "LDY")
-                        and prev_ins.mode == "imm"
-                        and prev_ins.operand == 0
-                    ):
-                        always_taken = True
-                    elif ins.mnemonic == "BCC" and prev_ins.mnemonic == "CLC":
-                        always_taken = True
-                    elif ins.mnemonic == "BCS" and prev_ins.mnemonic == "SEC":
-                        always_taken = True
-                    elif ins.mnemonic == "BVC" and prev_ins.mnemonic == "CLV":
-                        always_taken = True
+                always_taken = (
+                    (ins.mnemonic == "BNE" and known_z == 0)
+                    or (ins.mnemonic == "BEQ" and known_z == 1)
+                    or (ins.mnemonic == "BCC" and known_c == 0)
+                    or (ins.mnemonic == "BCS" and known_c == 1)
+                    or (ins.mnemonic == "BVC" and known_v == 0)
+                    or (ins.mnemonic == "BVS" and known_v == 1)
+                )
                 if always_taken:
                     break
                 if in_rom(next_pc):
+                    at_merge = next_pc in block_starts
                     block_starts.add(next_pc)
+                else:
+                    at_merge = False
+                if ins.mnemonic == "BNE":
+                    known_z = 1
+                    if last_cmp_z_means_c1:
+                        known_c = 1
+                    last_cmp_z_means_c1 = False
+                elif ins.mnemonic == "BEQ":
+                    known_z = 0
+                    last_cmp_z_means_c1 = False
+                elif ins.mnemonic == "BCC":
+                    known_c = 1
+                elif ins.mnemonic == "BCS":
+                    known_c = 0
+                elif ins.mnemonic == "BVC":
+                    known_v = 1
+                elif ins.mnemonic == "BVS":
+                    known_v = 0
+                # BMI/BPL preserve known_z, known_c, known_v, last_cmp_z_means_c1
                 pc = next_pc
-                prev_ins = ins
                 continue
 
             if ins.flow == "call":
@@ -191,17 +218,60 @@ def analyze_m6502(
                     # Inline pointer table follows (e.g. SMB JumpEngine)
                     break
                 if in_rom(next_pc):
+                    at_merge = next_pc in block_starts
                     block_starts.add(next_pc)
+                else:
+                    at_merge = False
+                known_z = None
+                known_c = None
+                known_v = None
+                last_cmp_z_means_c1 = False
                 pc = next_pc
-                prev_ins = ins
                 continue
 
             if ins.mnemonic in _BLOCK_SPLIT_AFTER:
                 if in_rom(next_pc):
+                    at_merge = next_pc in block_starts
                     block_starts.add(next_pc)
+                else:
+                    at_merge = False
+
+            # Update straight-line flag knowledge for normal instructions
+            mn = ins.mnemonic
+            if mn in ("LDA", "LDX", "LDY"):
+                if ins.mode == "imm" and ins.operand is not None:
+                    known_z = 1 if ins.operand == 0 else 0
+                else:
+                    known_z = None
+                last_cmp_z_means_c1 = False
+            elif mn == "CLC":
+                known_c = 0
+                last_cmp_z_means_c1 = False
+            elif mn == "SEC":
+                known_c = 1
+                last_cmp_z_means_c1 = False
+            elif mn == "CLV":
+                known_v = 0
+            elif mn in ("CMP", "CPX", "CPY"):
+                known_z = None
+                known_c = None
+                last_cmp_z_means_c1 = True
+            elif mn in _PRESERVE_ALL_FLAGS:
+                pass
+            elif mn in _PRESERVE_CV_FLAGS:
+                known_z = None
+                last_cmp_z_means_c1 = False
+            elif mn == "BIT":
+                known_z = None
+                known_v = None
+                last_cmp_z_means_c1 = False
+            else:
+                known_z = None
+                known_c = None
+                known_v = None
+                last_cmp_z_means_c1 = False
 
             pc = next_pc
-            prev_ins = ins
 
     res.block_starts = {a for a in block_starts if a in res.instructions}
 

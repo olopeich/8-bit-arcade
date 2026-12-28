@@ -203,12 +203,16 @@ class M6809AnalysisResult:
     bank_write_addr: Optional[int] = None
 
 
-def _detect_static_bank(recent_instrs: List[M6809Instr], bank_write_addr: int) -> Optional[int]:
-    """Scan recent instructions in a block for `LDA/LDB #n; STA/STB bank_write_addr` or `CLR bank_write_addr`."""
+def _detect_static_bank(recent_instrs: List[M6809Instr], bank_write_addr: Optional[int]) -> Optional[int]:
+    """Scan recent instructions for `LDA/LDB #n; STA/STB bank_write_addr`, `CLR bank_write_addr`, or Konami `SETLN #n`."""
     store_reg: Optional[str] = None
     for ins in reversed(recent_instrs[-12:]):
         if store_reg is None:
-            if ins.mode == "ext" and ins.imm == bank_write_addr:
+            if ins.op == "SETLN":
+                if ins.mode == "imm8" and ins.imm is not None:
+                    return ins.imm
+                return None
+            if bank_write_addr is not None and ins.mode == "ext" and ins.imm == bank_write_addr:
                 if ins.op == "CLR":
                     return 0
                 if ins.op in ("STA", "STB", "ST"):
@@ -260,6 +264,7 @@ def analyze_m6809(
     bank_shift: int = 0,
     bank_mask: int = 0xFF,
     include_vectors: bool = True,
+    decoder=decode_m6809,
 ) -> M6809AnalysisResult:
     """Recursive-descent CFG discovery for MC6809 with optional bank switching."""
     seeds_set: Set[int] = set()
@@ -332,7 +337,7 @@ def analyze_m6809(
             if rom_img.is_banked_addr(cur_pc):
                 k = make_key(tgt_pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
                 return k if rom_img.is_rom_key(k) else None
-            if bank_write_addr is not None:
+            if bank_write_addr is not None or any(pi.op == "SETLN" for pi in recent[:-1]):
                 sb = _detect_static_bank(recent[:-1], bank_write_addr)
                 if sb is not None:
                     sb = (sb >> bank_shift) & bank_mask
@@ -355,7 +360,7 @@ def analyze_m6809(
             def _r8(addr: int, _b: int = cur_bank) -> int:
                 return rom_img.read8(addr, _b)
 
-            ins = decode_m6809(_r8, cur_pc)
+            ins = decoder(_r8, cur_pc)
             # Ensure instruction does not cross out of ROM or bank/window boundary
             if rom_img.is_mmu:
                 if any(
@@ -438,8 +443,8 @@ def analyze_m6809(
                     enqueue(next_key)
                 break
 
-            # Fallthrough: split block after ANDCC (may unmask IRQ/FIRQ) or bank switch write
-            if ins.op == "ANDCC":
+            # Fallthrough: split block after ANDCC (may unmask IRQ/FIRQ) or banked SETLN
+            if ins.op == "ANDCC" or (ins.op == "SETLN" and rom_img.is_banked_addr(cur_pc)):
                 enqueue(next_key)
                 break
 
@@ -472,7 +477,7 @@ def analyze_m6809(
         while ck in res.instructions:
             ins = res.instructions[ck]
             blk.append(ins)
-            if ins.flow != "fallthrough" or ins.op == "ANDCC":
+            if ins.flow != "fallthrough" or ins.op == "ANDCC" or (ins.op == "SETLN" and rom_img.is_banked_addr(split_key(ck)[1])):
                 break
             cb, cp = split_key(ck)
             np = (cp + ins.size) & 0xFFFF
