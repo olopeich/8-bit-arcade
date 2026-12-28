@@ -2539,7 +2539,84 @@ HUNCHBAK_SPEC = GameSpec(
 
 GAMES[HUNCHBAK_SPEC.id] = HUNCHBAK_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC]
+# My Hero (US, not encrypted, Coreland / Sega System 1 sys1pio) — MAME ROM_START( myhero )
+MYHERO_SPEC = GameSpec(
+    id="myhero",
+    title="My Hero (US, not encrypted)",
+    zip_name="myhero.zip",
+    rom_dir="rom/myhero",
+    extra_entries="games/myhero/extra_entries.txt",
+    missing_file="faltantes_myhero.txt",
+    state_file="resume_myhero.bin",
+    exe_name="games/myhero.exe",
+    cfg_path="games/myhero/myhero.cfg",
+    display_name="My Hero",
+    set_name="myhero",
+    year=1985,
+    manufacturer="Coreland / Sega",
+    hardware="Dual Z80 + 2x SN76489",
+    directions=4,
+    num_buttons=2,
+    btn1_label="Attack",
+    btn2_label="Jump",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="",
+    noreturn_rst=frozenset(),
+    noreturn_calls=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    sound_cpu="z80",
+    sound_extra_entries="games/myhero/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":  0xC000,   # 48 KB (unencrypted Z80 ROM)
+        "audiocpu": 0x2000,   # 8 KB sound Z80 ROM
+        "tiles":    0xC000,   # 48 KB (3 planes x 16 KB = 2,048 8x8 3-bpp tiles)
+        "sprites":  0x10000,  # 64 KB (2 banks x 32 KB, 4-bpp variable-width)
+        "proms":    0x0100,   # 256 B priority/collision lookup PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("epr-6963b.116", 0x0000, 0x4000, 0x4DAF89D4, "6fd69964d4e0dcd5637920711361f1879fcf330e"),
+            RomEntry("epr-6964a.109", 0x4000, 0x4000, 0xC26188E5, "48d7871a9c63de774c48f1bd9dcaf84b4188f84f"),
+            RomEntry("epr-6927.96",   0x8000, 0x4000, 0x3CBBAF64, "fdb5f2ca38010729afa4ed24c087119cf398f27d"),
+        ],
+        "audiocpu": [
+            RomEntry("epr-69xx.120",  0x0000, 0x2000, 0x0039E1E9, "ead2e8a8a518da5ac6ccd5cd6db4cf167ea47c76"),
+        ],
+        "tiles": [
+            RomEntry("epr-6966.62",   0x0000, 0x2000, 0x157F0401, "f07eb40de95054d6a2c2ebec0b251685e8931b37"),
+            RomEntry("epr-6961.61",   0x2000, 0x2000, 0xBE53CE47, "de6073e7a00cba7e13aca0248c55126b16595d50"),
+            RomEntry("epr-6960.64",   0x4000, 0x2000, 0xBD381BAA, "e160db821422232fb8f6b4f1c4ce0b61f7bed463"),
+            RomEntry("epr-6959.63",   0x6000, 0x2000, 0xBC04E79A, "df93f96aabde981fe9ecf32ef1f99dfebe968835"),
+            RomEntry("epr-6958.66",   0x8000, 0x2000, 0x714F2C26, "4696c9322d7b9b27f56309312fe498f14cb32827"),
+            RomEntry("epr-6957.65",   0xA000, 0x2000, 0x80920112, "745d029f99b6878efcca535885b9bf98bf8702f2"),
+        ],
+        "sprites": [
+            RomEntry("epr-6921.117",  0x0000, 0x4000, 0xF19E05A1, "98288ba2e96c03a4ab9c8235faa7e01bb376d021"),
+            RomEntry("epr-6923.04",   0x4000, 0x4000, 0x7988ADC3, "4ee9e964c24234366660af4981566e8c45f46db9"),
+            RomEntry("epr-6922.110",  0x8000, 0x4000, 0x37F77A78, "01d8bd41303bd5e3a6f1cdafa4a1d682e4c659a2"),
+            RomEntry("epr-6924.05",   0xC000, 0x4000, 0x42BDC8F6, "f31d82641187a7cc77a4a19189b5a15d5168cbd7"),
+        ],
+        "proms": [
+            RomEntry("pr-5317.76",    0x0000, 0x0100, 0x648350B8, "c7986aa9127ef5b50b845434cb4e81dff9861cd2"),
+        ],
+    },
+    c_units=[
+        ("games/myhero/sn76489.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/myhero/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/myhero/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/myhero/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/myhero/game_myhero.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/myhero"],
+)
+
+GAMES[MYHERO_SPEC.id] = MYHERO_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

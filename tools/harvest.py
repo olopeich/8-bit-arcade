@@ -477,6 +477,268 @@ def harvest_z80_entries(
                                 discovered[imm] = all_entries[imm]
                                 added_round.append(imm)
 
+        # 5) Additional generic Z80 indirect-dispatch patterns
+        #    (all strictly verified with quick_clean + full_clean(disallow_ext=True)):
+        #    5a) `CALL (ind)` emulated return address (`LD rr, imm16; PUSH rr; ...; JP (ind)`)
+        #    5b) Split 8-bit `ADD A, lo; LD L, A; LD A, hi; ADC A, 0; LD H, A` before `JP (HL)`
+        #        (both 16-bit pointer tables and inline JR/JP branch tables)
+        #    5c) 2-level pointer tables via word-lookup helper
+        #    5d) `CALL fn; JP (HL)` returned-pointer harvesting
+        #    5e) `(IX+d)/(IX+d+1)` dispatch pointer harvesting
+        blk_map_z: Dict[int, List[Z80Instr]] = dict(res.blocks)
+
+        def lin_prev_z(pc: int, n: int = 12) -> List[Z80Instr]:
+            pidx = pc_pos.get(pc)
+            if pidx is None:
+                return []
+            out: List[Z80Instr] = []
+            cur_end = pc
+            for j in range(pidx - 1, max(-1, pidx - n - 1), -1):
+                pi = res.instructions[sorted_pcs[j]]
+                if ((pi.pc + pi.size) & 0xFFFF) != cur_end:
+                    break
+                out.append(pi)
+                cur_end = pi.pc
+            out.reverse()
+            return out
+
+        def add_verified_z(tgt: int, tag: str) -> bool:
+            if (
+                0x0040 <= tgt < rom_size
+                and tgt not in all_entries
+                and not (tgt in code_bytes and tgt not in res.instructions)
+                and quick_clean(tgt)
+                and full_clean(tgt, disallow_ext=True)
+            ):
+                all_entries[tgt] = tag
+                discovered[tgt] = tag
+                added_round.append(tgt)
+                return True
+            return False
+
+        wl_helpers_z: Set[int] = set()
+        for sk, blk in res.blocks:
+            if not blk or blk[-1].flow != "ret":
+                continue
+            if any(i.op == "ADD16" for i in blk) and sum(
+                1 for i in blk if i.op == "LD8" and len(i.args) >= 2 and i.args[1] == ("ind_rr", "HL")
+            ) >= 2:
+                wl_helpers_z.add(sk)
+
+        ix_jp_offsets: Set[int] = set()
+
+        for src_pc, _ in res.indirect_sites:
+            ins = res.instructions.get(src_pc)
+            if ins is None or src_pc not in pc_to_blk or ins.op != "JP_IND" or not ins.args:
+                continue
+            blk, idx = pc_to_blk[src_pc]
+            win = list(blk[max(0, idx - 12) : idx])
+            if len(win) < 4:
+                lin_w = lin_prev_z(src_pc, 12)
+                if len(lin_w) > len(win):
+                    win = lin_w
+
+            # 5a) `LD rr, imm16; PUSH rr` emulated return address before `JP (ind)`
+            for wi in range(len(win) - 1, 0, -1):
+                if win[wi].op == "PUSH" and win[wi].args and win[wi].args[0][0] == "rr":
+                    rr_p = win[wi].args[0][1]
+                    if rr_p in ("BC", "DE", "HL"):
+                        for wj in range(wi - 1, max(-1, wi - 3), -1):
+                            ret_imm = _z80_ld16_imm(win[wj], rr_p)
+                            if ret_imm is not None:
+                                add_verified_z(ret_imm, f"auto CALL(ind) ret via 0x{src_pc:04X}")
+                                break
+
+            if ins.args != (("rr", "HL"),):
+                continue
+
+            # 5b) Split 8-bit `ADD A, lo; LD L, A; LD A, hi; ADC A, 0; LD H, A`
+            lo_val: Optional[int] = None
+            hi_val: Optional[int] = None
+            ld_h_pos = -1
+            for wi, pi in enumerate(win):
+                if pi.op == "ADD" and len(pi.args) == 1 and pi.args[0][0] == "imm8":
+                    if wi + 1 < len(win) and win[wi + 1].op == "LD8" and win[wi + 1].args == (("r", "L"), ("r", "A")):
+                        lo_val = int(pi.args[0][1])
+                elif (
+                    lo_val is not None
+                    and pi.op == "LD8"
+                    and len(pi.args) == 2
+                    and pi.args[0] == ("r", "A")
+                    and pi.args[1][0] == "imm8"
+                ):
+                    if (
+                        wi + 2 < len(win)
+                        and win[wi + 1].op == "ADC"
+                        and win[wi + 1].args == (("imm8", 0),)
+                        and win[wi + 2].op == "LD8"
+                        and win[wi + 2].args == (("r", "H"), ("r", "A"))
+                    ):
+                        hi_val = int(pi.args[1][1])
+                        ld_h_pos = wi + 2
+                        break
+
+            if lo_val is not None and hi_val is not None and ld_h_pos >= 0:
+                base = ((hi_val << 8) | lo_val) & 0xFFFF
+                tail = win[ld_h_pos + 1 :]
+                has_deref = any(
+                    i.op == "LD8" and len(i.args) >= 2 and i.args[1] == ("ind_rr", "HL")
+                    for i in tail
+                )
+                if has_deref:
+                    if base in code_bytes or (base + 1) in code_bytes:
+                        scan_table(
+                            (base + 2) & 0xFFFF,
+                            f"auto 8-bit ptr table 0x{(base + 2) & 0xFFFF:04X} via 0x{src_pc:04X}",
+                            max_ent=48,
+                            disallow_ext=True,
+                        )
+                    else:
+                        scan_table(
+                            base,
+                            f"auto 8-bit ptr table 0x{base:04X} via 0x{src_pc:04X}",
+                            max_ent=48,
+                            disallow_ext=True,
+                        )
+                else:
+                    max_slots = 16
+                    for pi in win:
+                        bnd = _z80_bound_imm(pi)
+                        if bnd is not None:
+                            max_slots = min(max_slots, bnd)
+                    slot_pc = base
+                    for _ in range(max_slots):
+                        if not in_rom(slot_pc) or (slot_pc in code_bytes and slot_pc not in res.instructions):
+                            break
+                        opb = rom[slot_pc]
+                        if opb == 0x18:
+                            stride = 2
+                        elif opb == 0xC3:
+                            stride = 3
+                        else:
+                            break
+                        if not in_rom(slot_pc + stride - 1):
+                            break
+                        slot_ins = decode_z80(rom, slot_pc)
+                        if slot_ins.flow != "jump" or slot_ins.target is None or not in_rom(slot_ins.target):
+                            break
+                        if not quick_clean(slot_ins.target) or not full_clean(slot_ins.target, disallow_ext=True):
+                            break
+                        add_verified_z(slot_pc, f"auto 8-bit branch table 0x{base:04X} via 0x{src_pc:04X}")
+                        slot_pc = (slot_pc + stride) & 0xFFFF
+
+            # 5c) 2-level pointer tables via word-lookup helper
+            has_add_w = any(i.op == "ADD16" for i in win)
+            has_deref_w = any(
+                i.op == "LD8" and len(i.args) >= 2 and i.args[1] == ("ind_rr", "HL")
+                for i in win
+            )
+            has_hl_imm = any(_z80_ld16_imm(i, "HL") is not None for i in win)
+            if has_add_w and has_deref_w and not has_hl_imm and wl_helpers_z:
+                ext_win = lin_prev_z(src_pc, 12)
+                for wi, pi in enumerate(ext_win):
+                    if pi.flow == "call" and pi.target in wl_helpers_z:
+                        outer_tbl: Optional[int] = None
+                        for pj in reversed(ext_win[max(0, wi - 6) : wi]):
+                            v = _z80_ld16_imm(pj, "HL")
+                            if v is not None:
+                                outer_tbl = v
+                                break
+                        if outer_tbl is not None and in_rom(outer_tbl):
+                            for k_out in range(16):
+                                ea_o = outer_tbl + k_out * 2
+                                if not in_rom(ea_o) or not in_rom(ea_o + 1):
+                                    break
+                                if ea_o in code_bytes or (ea_o + 1) in code_bytes:
+                                    break
+                                inner_tbl = rom[ea_o] | (rom[ea_o + 1] << 8)
+                                if not in_rom(inner_tbl) or inner_tbl in code_bytes or (inner_tbl + 1) in code_bytes:
+                                    break
+                                # Probe first entry before scanning full inner table
+                                first_t = rom[inner_tbl] | (rom[inner_tbl + 1] << 8)
+                                if not (0x0040 <= first_t < rom_size) or not quick_clean(first_t):
+                                    break
+                                scan_table(
+                                    inner_tbl,
+                                    f"auto 2-level table 0x{outer_tbl:04X}->0x{inner_tbl:04X} via 0x{src_pc:04X}",
+                                    max_ent=48,
+                                    disallow_ext=True,
+                                )
+                        break
+
+            # 5d) `CALL fn; JP (HL)` returned-pointer harvesting
+            prev_lin = lin_prev_z(src_pc, 1)
+            if prev_lin and prev_lin[0].flow == "call" and prev_lin[0].target is not None:
+                fn_entry = prev_lin[0].target
+                seen_fn: Set[int] = set()
+                fq: deque[int] = deque([fn_entry])
+                while fq and len(seen_fn) < 16:
+                    cur_f = fq.popleft()
+                    if cur_f in seen_fn:
+                        continue
+                    seen_fn.add(cur_f)
+                    fblk = blk_map_z.get(cur_f)
+                    if not fblk:
+                        continue
+                    flast = fblk[-1]
+                    if flast.flow == "ret":
+                        for pj in reversed(fblk[max(0, len(fblk) - 6) : len(fblk) - 1]):
+                            v = _z80_ld16_imm(pj, "HL")
+                            if v is not None:
+                                add_verified_z(v, f"auto CALL 0x{fn_entry:04X}; JP (HL) via 0x{src_pc:04X}")
+                                break
+                    elif flast.flow in ("jump", "cond_jump") and flast.target is not None:
+                        fq.append(flast.target)
+                    if flast.flow in ("fallthrough", "cond_jump", "cond_ret", "call", "cond_call"):
+                        fq.append((flast.pc + flast.size) & 0xFFFF)
+
+            # 5e) Detect `LD L,(IX+d); LD H,(IX+d+1); JP (HL)` offsets
+            if len(win) >= 2:
+                a_i, b_i = win[-2], win[-1]
+                if (
+                    a_i.op == "LD8" and b_i.op == "LD8"
+                    and len(a_i.args) == 2 and len(b_i.args) == 2
+                    and a_i.args[1][0] == "ind_d" and b_i.args[1][0] == "ind_d"
+                    and a_i.args[1][1] == "IX" and b_i.args[1][1] == "IX"
+                ):
+                    r1, d1 = a_i.args[0], a_i.args[1][2]
+                    r2, d2 = b_i.args[0], b_i.args[1][2]
+                    if r1 == ("r", "L") and r2 == ("r", "H") and d2 == d1 + 1:
+                        ix_jp_offsets.add(d1)
+                    elif r1 == ("r", "H") and r2 == ("r", "L") and d1 == d2 + 1:
+                        ix_jp_offsets.add(d2)
+
+        # Harvest `LD (IX+d), imm_lo` + `LD (IX+d+1), imm_hi` pairs for detected IX dispatch offsets
+        if ix_jp_offsets:
+            for _, blk in res.blocks:
+                for wi, pi in enumerate(blk):
+                    if (
+                        pi.op != "LD8" or len(pi.args) != 2
+                        or pi.args[0][0] != "ind_d" or pi.args[0][1] != "IX"
+                        or pi.args[1][0] != "imm8"
+                    ):
+                        continue
+                    d_cur = int(pi.args[0][2])
+                    if d_cur not in ix_jp_offsets and (d_cur - 1) not in ix_jp_offsets:
+                        continue
+                    for wj in range(wi + 1, min(len(blk), wi + 5)):
+                        pj = blk[wj]
+                        if (
+                            pj.op != "LD8" or len(pj.args) != 2
+                            or pj.args[0][0] != "ind_d" or pj.args[0][1] != "IX"
+                            or pj.args[1][0] != "imm8"
+                        ):
+                            continue
+                        d_nxt = int(pj.args[0][2])
+                        if d_cur in ix_jp_offsets and d_nxt == d_cur + 1:
+                            val = (int(pj.args[1][1]) << 8) | int(pi.args[1][1])
+                            add_verified_z(val, f"auto (IX+{d_cur}) ptr via 0x{pi.pc:04X}")
+                            break
+                        if d_nxt in ix_jp_offsets and d_cur == d_nxt + 1:
+                            val = (int(pi.args[1][1]) << 8) | int(pj.args[1][1])
+                            add_verified_z(val, f"auto (IX+{d_nxt}) ptr via 0x{pi.pc:04X}")
+                            break
+
         if not added_round:
             break
 

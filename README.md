@@ -2,9 +2,9 @@
 
 A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** (currently **Zilog Z80**, **Motorola MC6809**, **Motorola M6803 / Hitachi HD63701**, **MOS 6502 / Ricoh RP2A03**, and **Signetics 2650**, plus auxiliary MCUs such as Intel 8035 and Motorola MC68705P5, designed to support additional 8-bit arcade CPUs) targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **31** games (with **34** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **32** games (with **33** more pending):
 
-### Supported Games (31)
+### Supported Games (32)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
@@ -29,6 +29,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Kung-Fu Master** | `kungfum.zip` | World, Irem M62 1984, Z80 main + recompiled M6803 sound, dual AY-3-8910 + dual OKI MSM5205 ADPCM, `256×256` `ROT0`, **56.34 Hz**, 28 files |
 | **Mario Bros.** | `mario.zip` | US rev G, Nintendo TMA1 1983, Z80 @ 4.0 MHz + Z80-DMA, M58715/I8039 sound MCU + 3 discrete analog circuits, `256×224` `ROT0`, **59.19 Hz**, 15 files |
 | **Mikie** | `mikie.zip` | World, Konami GX469 1984, MC6809E @ 1.536 MHz + Z80 sound, dual TI SN76489A PSG, `224×256` `ROT270`, **60.59 Hz**, 14 files |
+| **My Hero (US, not encrypted)** | `myhero.zip` | Coreland / Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Pengo** | `pengo.zip` | Japan, Sega `315-5010` encrypted Z80, rev C, *Popcorn* soundtrack, `224×288` `ROT90`, **60.61 Hz**, 14 files |
 | **Phoenix** | `phoenix.zip` | Amstar 1980, Intel 8085A/8080 @ 2.75 MHz, dual-tilemap video, Matsushita MN6221AA melody IC + discrete noise/tone oscillators, `208×256` `ROT90`, **61.04 Hz**, 14 files |
 | **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 13 files |
@@ -40,15 +41,14 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (34)
+### Pending Games (33)
 
-Grouped by hardware reuse against the current drivers and runtime (**7** direct reuse/trivial, **8** easy, **14** moderate, **5** hard / new 8-bit CPU architecture):
+Grouped by hardware reuse against the current drivers and runtime (**6** direct reuse/trivial, **8** easy, **14** moderate, **5** hard / new 8-bit CPU architecture):
 
-#### Tier 1 — Direct Board Reuse / Trivial (7)
+#### Tier 1 — Direct Board Reuse / Trivial (6)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
-| **My Hero (US, not encrypted)** | `myhero.zip` | Coreland / Sega System 1 1985, dual Z80 @ 4.00 MHz, dual TI SN76489A PSG, `256×224` `ROT0`, **60.10 Hz** | Direct reuse of `pitfallu` / `wboy` (unencrypted Sega System 1); minor memory/DIP tweaks |
 | **Lode Runner** | `ldrun.zip` | Irem M62 1984, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
 | **Spelunker** | `spelunkr.zip` | Irem M62 1985, Z80 @ 4.00 MHz + M6803 @ 3.58 MHz sound, dual AY-3-8910A PSG + dual OKI MSM5205 ADPCM, `384×256` `ROT0`, **55.02 Hz** | Reuses `kungfum` (Irem M62); ROM decryption & minor video variant |
 | **Pac-Man** | `pacman.zip` | Namco / Midway 1980, Z80 @ 3.07 MHz, Namco 3-voice WSG, `288×224` `ROT90`, **60.61 Hz** | Reuses `pengo` (unencrypted Z80) + `rallyx` 3-voice WSG |
