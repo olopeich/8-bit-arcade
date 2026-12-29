@@ -283,6 +283,23 @@ def _decrypt_deco_222(raw: bytes) -> bytes:
     return bytes((b & 0x9F) | ((b & 0x40) >> 1) | ((b & 0x20) << 1) for b in raw)
 
 
+def _decrypt_mooncrst(raw: bytes) -> bytes:
+    """Moon Cresta in-place decryption (opcodes + data) per MAME galaxian_state::decode_mooncrst."""
+    out = bytearray(len(raw))
+    for offs, data in enumerate(raw):
+        res = data
+        if data & 0x02:
+            res ^= 0x40
+        if data & 0x20:
+            res ^= 0x04
+        if (offs & 1) == 0:
+            b6 = (res >> 6) & 1
+            b2 = (res >> 2) & 1
+            res = (res & ~0x44) | (b2 << 6) | (b6 << 2)
+        out[offs] = res
+    return bytes(out)
+
+
 def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
     """Load and optionally verify all ROM regions for the given GameSpec."""
     rom_path = Path(rom_dir)
@@ -317,6 +334,8 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
         regions["maincpu_opcodes"] = _decrypt_cclimber(regions["maincpu"])
     elif spec.decrypt == "deco_222" and "maincpu" in regions:
         regions["maincpu_opcodes"] = _decrypt_deco_222(regions["maincpu"])
+    elif spec.decrypt == "mooncrst" and "maincpu" in regions:
+        regions["maincpu"] = _decrypt_mooncrst(regions["maincpu"])
 
     return regions
 

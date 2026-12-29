@@ -197,6 +197,9 @@ def build_test_boot(
         ]
         if spec.sound_cpu == "m6502":
             units.append((out_dir / "m6502_sound_gen.c", ["-std=c11", "-O1", "-w"]))
+        elif spec.sound_cpu == "m6809":
+            units.append((Path("common/m6809rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            units.extend(_collect_tb_m6809_shards("m6809_sound_gen"))
     elif spec.cpu == "s2650":
         units = [
             (out_dir / "s2650_gen.c",         ["-std=c11", "-O1", "-w"]),
@@ -389,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
             obj_dir.mkdir(parents=True, exist_ok=True)
             (obj_dir / "extra_used.sha1").write_text(f"m6502-v3|{op_tag_65}|{sha1_file(extra_path)}\n", encoding="utf-8")
 
-            if spec.sound_cpu == "m6502":
+            if spec.sound_cpu in ("m6502", "m6809"):
                 ensure_sound_generated_c(spec, regions, out_dir, obj_dir, auto_harvest=not args.no_harvest)
 
             build_test_boot(spec, gcc, out_dir, obj_dir, exe_path)

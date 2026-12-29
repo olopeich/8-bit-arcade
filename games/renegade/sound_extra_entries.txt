@@ -1,0 +1,5 @@
+# Renegade (US) - MC6809 sound CPU extra entry points
+0x8000  # reset vector
+0x8009  # IRQ vector (soundlatch)
+0x8010  # FIRQ vector (YM3526 timer)
+0xCB5F  # NMI vector (ADPCM end)

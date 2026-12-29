@@ -136,6 +136,13 @@ def build_m6809_rom_image_for(
                 for b in range(16)
             },
         )
+    if layout == "fixed_8000":
+        return M6809RomImage(
+            fixed_regions=[(0x8000, rom_bytes[0x0000:0x8000])],
+            bank_start=0,
+            bank_end=0,
+            banks={},
+        )
     if layout == "fixed_c000":
         return M6809RomImage(
             fixed_regions=[(0xC000, rom_bytes[0x0000:0x4000])],
@@ -1064,7 +1071,9 @@ def ensure_sound_generated_c(
         gen_c = out_dir / "m6809_sound_gen.c"
         stamp = obj_dir / "sound_extra_used.sha1"
         ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
-        stamp_val = f"sharded-v1|{snd_layout}|{ehash}"
+        snd_seeds = tuple(spec.sound_initial_seeds) if spec.sound_initial_seeds else None
+        seed_tag = ",".join(f"{s:04X}" for s in snd_seeds) if snd_seeds else "vec"
+        stamp_val = f"sharded-v1|{snd_layout}|{seed_tag}|{ehash}"
         need_gen = (
             force_harvest
             or not gen_h.exists()
@@ -1081,13 +1090,13 @@ def ensure_sound_generated_c(
             else {}
         )
         if auto_harvest and snd_extra is not None:
-            new_map = harvest_m6809_entries(rom_img, existing_map)
+            new_map = harvest_m6809_entries(rom_img, existing_map, initial_seeds=snd_seeds)
             if new_map:
                 existing_map.update(new_map)
                 save_extra_entries_24(snd_extra, existing_map)
                 added_count += len(new_map)
                 ehash = sha1_file(snd_extra) if snd_extra.exists() else ""
-                stamp_val = f"sharded-v1|{snd_layout}|{ehash}"
+                stamp_val = f"sharded-v1|{snd_layout}|{seed_tag}|{ehash}"
                 print(
                     f"[HARVEST-SND] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{snd_extra}'"
                 )
@@ -1100,7 +1109,10 @@ def ensure_sound_generated_c(
                 return False, added_count
 
         extra_addrs = sorted(existing_map.keys())
-        res = analyze_m6809(rom_img, extra_entries=extra_addrs)
+        if snd_seeds:
+            res = analyze_m6809(rom_img, extra_entries=extra_addrs, include_vectors=False, initial_seeds=snd_seeds)
+        else:
+            res = analyze_m6809(rom_img, extra_entries=extra_addrs)
         fn_name = f"{spec.id}_sound_m6809_run"
         transpile_m6809(res, out_dir=out_dir, prefix="m6809_sound_gen", func_name=fn_name)
         write_m6809_report(res, out_dir / "sound_analysis_report.txt", title=f"{spec.title} (Sound MC6809)")
@@ -1568,6 +1580,8 @@ def build_exe(
             added_cpurt = True
         unit_defs.append((out_dir / "z80_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sound_cpu == "m6809":
+        if spec.cpu not in ("m6809", "m6809_dual", "m6809_namcos1", "konami"):
+            unit_defs.append((Path("common/m6809rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
         unit_defs.extend(_collect_m6809_shards("m6809_sound_gen"))
     elif spec.sound_cpu == "m6803":
         unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))

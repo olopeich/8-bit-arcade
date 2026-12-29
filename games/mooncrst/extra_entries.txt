@@ -1,0 +1,7 @@
+# Moon Cresta (Nichibutsu, 1980) extra Z80 entry points
+# Cooperative NMI task table at 0x038B (5 tasks dispatched via JP (HL) at 0x02B1)
+0x0A7C  # task table 0x038B[4]
+0x1000  # task table 0x038B[1]
+0x2000  # task table 0x038B[3]
+0x3000  # task table 0x038B[2]
+0x3800  # task table 0x038B[0]

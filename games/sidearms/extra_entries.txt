@@ -1,0 +1,283 @@
+# Extra Z80 entry addresses discovered at runtime (24-bit bank:pc when banked).
+# Format: 0xXXXX or 0xBBXXXX  # optional comment
+# Updated automatically from the missing-jumps log during rebuilds.
+
+0x0310  # bank1_script_fe
+0x08DF  # auto task BC ptr via 0x0B2E
+0x0ACA  # initial task 0 spawned at 0x018D
+0x0BD1  # bank1_script_fe
+0x12AE  # jump from 0x00E3
+0x13A4  # jump from 0x0388
+0x13A7  # auto skip-ret +6 after 0x139E
+0x13BC  # jump from 0x00E3
+0x169E  # auto task BC ptr via 0x12C6
+0x16AC  # auto task BC ptr via 0x12CE
+0x1A2C  # jump from 0x00E3
+0x1A3A  # auto task BC ptr via 0x028292
+0x1AA9  # auto skip-ret +6 after 0x1AA0
+0x1B73  # auto skip-ret +3 after 0x1B6D
+0x1C11  # auto skip-ret +6 after 0x1C08
+0x1C21  # auto skip-ret +6 after 0x1C18
+0x1C56  # auto skip-ret +6 after 0x1C4D
+0x1C8B  # auto skip-ret +6 after 0x1C82
+0x1CC0  # auto skip-ret +6 after 0x1CB7
+0x1FE5  # jump from 0x0388
+0x2086  # jump from 0x0388
+0x22A0  # auto skip-ret +6 after 0x2297
+0x22BD  # auto skip-ret +6 after 0x22B4
+0x22F9  # auto skip-ret +6 after 0x22F0
+0x2316  # auto skip-ret +6 after 0x230D
+0x24E7  # auto skip-ret +3 after 0x24E1
+0x2905  # auto skip-ret +3 after 0x28FF
+0x2A8A  # auto skip-ret +3 after 0x2A84
+0x34FA  # jump from 0x00E3
+0x379D  # jump from 0x00E3
+0x4940  # enemy_template_cb
+0x4C89  # enemy_template_cb
+0x4D5E  # enemy_template_cb
+0x4D87  # enemy_template_cb
+0x4DAB  # enemy_template_cb
+0x4DEA  # enemy_template_cb
+0x4E01  # enemy_template_cb
+0x4E1C  # jump from 0x2454
+0x5136  # jump from 0x2601
+0x513C  # enemy_template_cb
+0x5158  # enemy_template_cb
+0x518F  # enemy_template_cb
+0x51C6  # enemy_template_cb
+0x51FD  # enemy_template_cb
+0x5234  # enemy_template_cb
+0x5261  # enemy_template_cb
+0x528E  # enemy_template_cb
+0x531A  # enemy_template_cb
+0x5327  # enemy_template_cb
+0x5352  # enemy_template_cb
+0x535F  # enemy_template_cb
+0x53A0  # enemy_template_cb
+0x53AD  # enemy_template_cb
+0x53EE  # enemy_template_cb
+0x53FB  # enemy_template_cb
+0x543C  # enemy_template_cb
+0x5449  # enemy_template_cb
+0x5523  # bank1_script_fe
+0x5563  # enemy_template_cb
+0x5575  # bank1_script_fe
+0x5616  # enemy_template_cb
+0x58F9  # enemy_template_cb
+0x5A9C  # bank1_script_fe
+0x5B3D  # enemy_template_cb
+0x5E20  # enemy_template_cb
+0x5FC3  # bank1_script_fe
+0x69D0  # bank1_script_fe
+0x6C12  # bank1_script_fe
+0x6DB4  # bank1_script_fe
+0x7192  # bank1_script_fe
+0x719C  # bank1_script_fe
+0x71A6  # bank1_script_fe
+0x7237  # enemy_template_cb
+0x734E  # enemy_template_cb
+0x7360  # enemy_template_cb
+0x8008  # jump from 0x20D6
+0x800C  # bank1_script_fe
+0x8010  # bank1_script_fe
+0x8018  # bank1_script_fe
+0x8020  # bank1_script_fe
+0x8030  # bank1_script_fe
+0x8057  # bank1_script_fe
+0x809C  # bank1_script_fe
+0x80A7  # bank 0 call from 0x0D77
+0x80AD  # bank1_script_fe
+0x80B3  # bank 0 call from 0x0D7A
+0x80BE  # bank1_script_fe
+0x80CA  # jump from 0x20D6
+0x80D1  # bank1_script_fe
+0x80D8  # bank1_script_fe
+0x80DF  # bank1_script_fe
+0x80E6  # bank1_script_fe
+0x80ED  # bank1_script_fe
+0x80F4  # bank1_script_fe
+0x80FB  # bank1_script_fe
+0x8102  # bank1_script_fe
+0x8109  # bank1_script_fe
+0x8130  # bank1_script_fe
+0x8194  # jump from 0x20D6
+0x81A1  # bank1_script_fe
+0x81AE  # jump from 0x20D6
+0x81BB  # bank1_script_fe
+0x81C8  # bank1_script_fe
+0x81D5  # bank1_script_fe
+0x81E2  # bank1_script_fe
+0x81EF  # bank1_script_fe
+0x81FC  # bank1_script_fe
+0x8209  # bank1_script_fe
+0x8216  # bank1_script_fe
+0x8223  # bank1_script_fe
+0x8230  # bank1_script_fe
+0x823D  # bank1_script_fe
+0x824A  # bank1_script_fe
+0x8257  # bank1_script_fe
+0x8264  # bank1_script_fe
+0x8271  # bank1_script_fe
+0x827E  # bank1_script_fe
+0x828B  # bank1_script_fe
+0x8298  # bank1_script_fe
+0x82A5  # bank1_script_fe
+0x82B2  # bank1_script_fe
+0x82BF  # bank1_script_fe
+0x82CC  # jump from 0x20D6
+0x82DE  # bank1_script_fe
+0x82E4  # bank1_script_fe
+0x82EA  # bank1_script_fe
+0x82F6  # bank1_script_fe
+0x830E  # bank1_script_fe
+0x8314  # bank1_script_fe
+0x8318  # bank1_script_fe
+0x831C  # bank1_script_fe
+0x8320  # bank1_script_fe
+0x8328  # auto skip-ret +3 after 0x8322
+0x8380  # enemy_template_cb
+0x840F  # enemy_template_cb
+0x8A57  # bank1_script_fe
+0x8A5B  # bank1_script_fe
+0x8A63  # auto skip-ret +3 after 0x8A5D
+0x8ABF  # enemy_template_cb
+0x8B88  # enemy_template_cb
+0x8C9E  # bank1_script_fe
+0x8CA3  # bank1_script_fe
+0x8CA8  # bank1_script_fe
+0x8CAD  # bank1_script_fe
+0x8CB9  # auto skip-ret +3 after 0x8CB3
+0x8CE7  # enemy_template_cb
+0x8DB6  # bank1_script_fe
+0x8DBA  # bank1_script_fe
+0x8DBE  # bank1_script_fe
+0x8DC2  # bank1_script_fe
+0x8DCA  # auto skip-ret +3 after 0x8DC4
+0x8E25  # enemy_template_cb
+0x90CA  # bank1_script_fe
+0x90CE  # bank1_script_fe
+0x90D6  # auto skip-ret +3 after 0x90D0
+0x912E  # enemy_template_cb
+0x92BC  # enemy_template_cb
+0x9547  # bank1_script_fe
+0x954B  # bank1_script_fe
+0x955B  # auto skip-ret +3 after 0x9555
+0x962B  # enemy_template_cb
+0x9635  # enemy_template_cb
+0x9815  # bank1_script_fe
+0x981B  # auto skip-ret +3 after 0x9815
+0x9883  # enemy_template_cb
+0x9B27  # bank1_script_fe
+0x9B2B  # bank1_script_fe
+0x9B2F  # bank1_script_fe
+0x9B4B  # auto skip-ret +3 after 0x9B45
+0x9CB7  # bank1_script_fe
+0x9CBF  # bank1_script_fe
+0x9CC3  # bank1_script_fe
+0x9CC7  # bank1_script_fe
+0x9CCB  # bank1_script_fe
+0x9CCF  # bank1_script_fe
+0x9CD7  # auto skip-ret +3 after 0x9CD1
+0x9D53  # enemy_template_cb
+0x9EAD  # bank1_script_fe
+0x9EB1  # bank1_script_fe
+0x9EB5  # bank1_script_fe
+0x9EBD  # bank1_script_fe
+0x9EC1  # bank1_script_fe
+0x9EC5  # bank1_script_fe
+0x9EC9  # bank1_script_fe
+0x9ED1  # auto skip-ret +3 after 0x9ECB
+0x9F4D  # enemy_template_cb
+0xA008  # bank1_script_fe
+0xA014  # bank1_script_fe
+0xA02C  # auto skip-ret +3 after 0xA026
+0xA0A8  # enemy_template_cb
+0xA1B8  # enemy_template_cb
+0xA3F0  # enemy_template_cb
+0xA44D  # enemy_template_cb
+0xA4DA  # bank1_script_fe
+0xA4DE  # bank1_script_fe
+0xA4E2  # bank1_script_fe
+0xA4E6  # bank1_script_fe
+0xA4EA  # bank1_script_fe
+0xA4F2  # auto skip-ret +3 after 0xA4EC
+0xA51E  # enemy_template_cb
+0xA905  # bank1_script_fe
+0xA90B  # auto skip-ret +3 after 0xA905
+0xA929  # auto skip-ret +3 after 0xA923
+0xA947  # auto skip-ret +3 after 0xA941
+0xA965  # auto skip-ret +3 after 0xA95F
+0xA999  # enemy_template_cb
+0xAAB3  # bank1_script_fe
+0xAAB7  # bank1_script_fe
+0xAABB  # bank1_script_fe
+0xAABF  # bank1_script_fe
+0xAAC3  # bank1_script_fe
+0xAAC7  # bank1_script_fe
+0xAACF  # auto skip-ret +3 after 0xAAC9
+0xAB29  # enemy_template_cb
+0xAD32  # bank1_script_fe
+0xAD36  # bank1_script_fe
+0xAD3A  # jump from 0x20D6
+0xAD3E  # jump from 0x20D6
+0xAD42  # jump from 0x20D6
+0xAD4A  # auto skip-ret +3 after 0xAD44
+0xAD76  # enemy_template_cb
+0xAD83  # jump from 0x280D
+0xAE7F  # jump from 0x280D
+0xAE85  # jump from 0x280D
+0xB103  # jump from 0x280D
+0xB111  # jump from 0x280D
+0xB117  # jump from 0x0388
+0xB11D  # jump from 0x0388
+0xB15D  # bank1_script_fe
+0xB176  # auto skip-ret +3 after 0xB170
+0xB49E  # enemy_template_cb
+0xB65D  # bank1_script_fe
+0xB662  # bank1_script_fe
+0xBAF6  # bank1_script_fe
+0xBAFA  # bank1_script_fe
+0xBAFE  # bank1_script_fe
+0xBB02  # bank1_script_fe
+0xBB06  # bank1_script_fe
+0xBB0A  # bank1_script_fe
+0xBB0E  # bank1_script_fe
+0xBB12  # bank1_script_fe
+0xBB1A  # auto skip-ret +3 after 0xBB14
+0xBB6C  # enemy_template_cb
+0xBD66  # bank1_script_fe
+0xBD6C  # auto skip-ret +3 after 0xBD66
+0xBD8F  # auto skip-ret +3 after 0xBD89
+0xBDF8  # enemy_template_cb
+0xBE7E  # enemy_template_cb
+0x028000  # bank 2 jump from 0x213D
+0x02840F  # auto skip-ret +3 after 0x028409
+0x028421  # auto skip-ret +3 after 0x02841B
+0x028445  # auto skip-ret +3 after 0x02843F
+0x029467  # auto skip-ret +3 after 0x029461
+0x038000  # bank 3 service mode from 0x0168
+0x038044  # auto task BC ptr via 0x03803E
+0x038148  # auto skip-ret +3 after 0x038142
+0x0381CF  # auto skip-ret +3 after 0x0381C9
+0x038210  # auto skip-ret +3 after 0x03820A
+0x03823F  # auto skip-ret +3 after 0x038239
+0x0382B4  # auto skip-ret +3 after 0x0382AE
+0x0382F2  # auto skip-ret +3 after 0x0382EC
+0x03842F  # auto skip-ret +3 after 0x038429
+0x039237  # bank 3 call from 0x0AE6
+0x039248  # auto skip-ret +3 after 0x039242
+0x039259  # auto skip-ret +3 after 0x039253
+0x03926A  # auto skip-ret +3 after 0x039264
+0x03927B  # auto skip-ret +3 after 0x039275
+0x03928C  # auto skip-ret +3 after 0x039286
+0x03929D  # auto skip-ret +3 after 0x039297
+0x0392AE  # auto skip-ret +3 after 0x0392A8
+0x0392BF  # auto skip-ret +3 after 0x0392B9
+0x0392D0  # auto skip-ret +3 after 0x0392CA
+0x0392E1  # auto skip-ret +3 after 0x0392DB
+0x0392F2  # auto skip-ret +3 after 0x0392EC
+0x039303  # auto skip-ret +3 after 0x0392FD
+0x039314  # auto skip-ret +3 after 0x03930E
+0x039325  # auto skip-ret +3 after 0x03931F
+0x039336  # auto skip-ret +3 after 0x039330
+0x039347  # auto skip-ret +3 after 0x039341
