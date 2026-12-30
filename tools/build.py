@@ -186,6 +186,18 @@ def build_z80_rom_image(spec: GameSpec, main_rom: bytes) -> Z80RomImage:
             bank_end=spec.bank_end,
             banks=banks,
         )
+    if spec.bank_layout == "fixed48k_banks2k":
+        bank_count = max(0, (len(main_rom) - 0x10000) // 0x0800)
+        banks = {
+            b: main_rom[0x10000 + b * 0x0800 : 0x10000 + (b + 1) * 0x0800]
+            for b in range(bank_count)
+        }
+        return Z80RomImage(
+            fixed_regions=[(0x0000, main_rom[0x0000:0xC000])],
+            bank_start=spec.bank_start,
+            bank_end=spec.bank_end,
+            banks=banks,
+        )
     raise ValueError(f"Unsupported Z80 bank_layout: {spec.bank_layout!r}")
 
 W64DEVKIT_VERSION = "2.11.0"

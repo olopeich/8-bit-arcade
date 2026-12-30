@@ -3422,7 +3422,204 @@ PANIC_SPEC = GameSpec(
 
 GAMES[PANIC_SPEC.id] = PANIC_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC]
+# Rygar (US set 1, Tecmo 1986) — MAME ROM_START( rygar )
+RYGAR_SPEC = GameSpec(
+    id="rygar",
+    title="Rygar (US set 1)",
+    zip_name="rygar.zip",
+    rom_dir="rom/rygar",
+    extra_entries="games/rygar/extra_entries.txt",
+    missing_file="faltantes_rygar.txt",
+    state_file="resume_rygar.bin",
+    exe_name="games/rygar.exe",
+    cfg_path="games/rygar/rygar.cfg",
+    display_name="Rygar",
+    set_name="rygar",
+    year=1986,
+    manufacturer="Tecmo",
+    hardware="Dual Z80 + YM3526 + MSM5205",
+    directions=8,
+    num_buttons=2,
+    btn1_label="Attack / Diskarmor",
+    btn2_label="Jump",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    bank_start=0xF000,
+    bank_end=0xF800,
+    bank_write_addr=0xF808,
+    bank_layout="fixed48k_banks2k",
+    bank_shift=3,
+    bank_mask=0x0F,
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    sound_cpu="z80",
+    sound_extra_entries="games/rygar/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    region_sizes={
+        "maincpu":  0x18000,  # 48 KB fixed (0x00000..0x0BFFF) + 32 KB banked (0x10000..0x17FFF, 16x2KB)
+        "audiocpu": 0x02000,  # cpu_4h.bin (8 KB sound Z80)
+        "txtiles":  0x08000,  # cpu_8k.bin (32 KB 8x8 4bpp chars)
+        "sprites":  0x20000,  # vid_6k/6j/6h/6g (128 KB 8x8 4bpp chained sprites)
+        "fgtiles":  0x20000,  # vid_6p/6o/6n/6l (128 KB 16x16 4bpp FG tiles)
+        "bgtiles":  0x20000,  # vid_6f/6e/6c/6b (128 KB 16x16 4bpp BG tiles)
+        "adpcm":    0x04000,  # cpu_1f.bin (16 KB OKI MSM5205 ADPCM)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("5.5p",       0x00000, 0x08000, 0x062CD55D, "656e29c890f5de964920b7841b3e11469cd20051"),
+            RomEntry("cpu_5m.bin", 0x08000, 0x04000, 0x7AC5191B, "305f39d974f906f9bc24e9fe2ca58e647925ab63"),
+            RomEntry("cpu_5j.bin", 0x10000, 0x08000, 0xED76D606, "39c8a07e9a1f218ad088d00a2c9dfc993efafb6b"),
+        ],
+        "audiocpu": [
+            RomEntry("cpu_4h.bin", 0x00000, 0x02000, 0xE4A2FA87, "ed58187dbbcf59358496a98ffd6c227a87d6c433"),
+        ],
+        "txtiles": [
+            RomEntry("cpu_8k.bin", 0x00000, 0x08000, 0x4D482FB6, "57ad838b6d30b49dbd2d0ec425f33cfb15a67918"),
+        ],
+        "sprites": [
+            RomEntry("vid_6k.bin", 0x00000, 0x08000, 0xABA6DB9E, "43eb6f4f92afb5fbc11adc7e2ab04878ab56cb17"),
+            RomEntry("vid_6j.bin", 0x08000, 0x08000, 0xAE1F2ED6, "6e6a33e665ba0884b7f57e9ad69d3f51e41d9e7b"),
+            RomEntry("vid_6h.bin", 0x10000, 0x08000, 0x46D9E7DF, "a24e0bea310a03636af704a0ad3f1a9cc4aafe12"),
+            RomEntry("vid_6g.bin", 0x18000, 0x08000, 0x45839C9A, "eaee5767d8b0b62b991c089ef51b922e89850b79"),
+        ],
+        "fgtiles": [
+            RomEntry("vid_6p.bin", 0x00000, 0x08000, 0x9EAE5F8E, "ed83b608ca57b9bf69fa866d9b8f55d16b7cff63"),
+            RomEntry("vid_6o.bin", 0x08000, 0x08000, 0x5A10A396, "12ebed3952ff35a2c275cb27c915f82183048cd4"),
+            RomEntry("vid_6n.bin", 0x10000, 0x08000, 0x7B12CF3F, "6b9d8cad6e15317df01bab0591fab09199ca6d40"),
+            RomEntry("vid_6l.bin", 0x18000, 0x08000, 0x3CEA7EAA, "1dd194d5672dfe71c2b27d2d7b76f5a611cff76f"),
+        ],
+        "bgtiles": [
+            RomEntry("vid_6f.bin", 0x00000, 0x08000, 0x9840EDD8, "f19a1a1d932214037144c533ad07ed81256c34e7"),
+            RomEntry("vid_6e.bin", 0x08000, 0x08000, 0xFF65E074, "513c1bad336ef5d871f15d6ba8943020f98d1f4a"),
+            RomEntry("vid_6c.bin", 0x10000, 0x08000, 0x89868C85, "f21550f40e7a177e95c40f2726c651f85ca8edce"),
+            RomEntry("vid_6b.bin", 0x18000, 0x08000, 0x35389A7B, "a887a89f9bbb5979bb589468d80efba1f243690b"),
+        ],
+        "adpcm": [
+            RomEntry("cpu_1f.bin", 0x00000, 0x04000, 0x3CC98C5A, "ea1035be939ed1a994f3273b33412c85dda0973e"),
+        ],
+    },
+    c_units=[
+        ("games/rygar/ym3526.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/rygar/msm5205.c",    ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/rygar/audio.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/rygar/hw.c",         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/rygar/video.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/rygar/game_rygar.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/rygar"],
+)
+
+GAMES[RYGAR_SPEC.id] = RYGAR_SPEC
+
+# Gun.Smoke (World, 1985-11-15, Capcom) — MAME ROM_START( gunsmoke )
+GUNSMOKE_SPEC = GameSpec(
+    id="gunsmoke",
+    title="Gun.Smoke (World, 1985-11-15)",
+    zip_name="gunsmoke.zip",
+    rom_dir="rom/gunsmoke",
+    extra_entries="games/gunsmoke/extra_entries.txt",
+    missing_file="faltantes_gunsmoke.txt",
+    state_file="resume_gunsmoke.bin",
+    exe_name="games/gunsmoke.exe",
+    cfg_path="games/gunsmoke/gunsmoke.cfg",
+    display_name="Gun.Smoke",
+    set_name="gunsmoke",
+    year=1985,
+    manufacturer="Capcom",
+    hardware="Dual Z80 + 2x YM2203",
+    directions=8,
+    num_buttons=3,
+    btn1_label="Shoot Left",
+    btn2_label="Shoot Center",
+    btn3_label="Shoot Right",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_addr=0xC804,
+    bank_write_port=None,
+    bank_layout="fixed32k_banks16k",
+    bank_shift=2,
+    bank_mask=0x03,
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    sound_cpu="z80",
+    sound_extra_entries="games/gunsmoke/sound_extra_entries.txt",
+    sound_noreturn_rst=frozenset({0x0030}),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x20000,  # 32 KB fixed (0x00000) + 4 x 16 KB banks (0x10000..0x1FFFF)
+        "audiocpu": 0x08000,  # gs02.14h (32 KB sound Z80)
+        "chars":    0x04000,  # gs01.11f (16 KB 2-bpp 8x8 chars)
+        "tiles":    0x40000,  # gs13..gs06 (256 KB 4-bpp 32x32 BG tiles)
+        "sprites":  0x40000,  # gs22..gs15 (256 KB 4-bpp 16x16 sprites)
+        "bgtiles":  0x08000,  # gs14.11c (32 KB BG tilemap ROM)
+        "proms":    0x00A00,  # 10 x 256B palette/LUT PROMs
+    },
+    roms={
+        "maincpu": [
+            RomEntry("gs03.09n", 0x00000, 0x08000, 0x40A06CEF, "3e2a52d476298b7252f0adaefdb42090351e921c"),
+            RomEntry("gs04.10n", 0x10000, 0x08000, 0x8D4B423F, "149274c2ed1526ca1f419fdf8a24059ff138f7f2"),
+            RomEntry("gs05.12n", 0x18000, 0x08000, 0x2B5667FB, "5b689bca1e76d803b4cae22feaa7744fa528e93f"),
+        ],
+        "audiocpu": [
+            RomEntry("gs02.14h", 0x00000, 0x08000, 0xCD7A2C38, "c76c471f694b76015370f0eacf5350e652f526ff"),
+        ],
+        "chars": [
+            RomEntry("gs01.11f", 0x00000, 0x04000, 0xB61ECE9B, "eb3fc62644cc5b5a2b9cbe67c393d4a0e2a59ca9"),
+        ],
+        "tiles": [
+            RomEntry("gs13.06c", 0x00000, 0x08000, 0xF6769FC5, "d192ec176425327ca4b7e25fc8432fc47837ba29"),
+            RomEntry("gs12.05c", 0x08000, 0x08000, 0xD997B78C, "3b4a9b6f9e57ecfb4ab9734379bd0ee765fd6daa"),
+            RomEntry("gs11.04c", 0x10000, 0x08000, 0x125BA58E, "cf6931653cebd051564bed8121ab8713a55095c5"),
+            RomEntry("gs10.02c", 0x18000, 0x08000, 0xF469C13C, "54eda52d6fce58771c0adfe2c88292a41d5a9b99"),
+            RomEntry("gs09.06a", 0x20000, 0x08000, 0x539F182D, "4190c0adbecc57b92f4d002e121acb77e8c5d8d8"),
+            RomEntry("gs08.05a", 0x28000, 0x08000, 0xE87E526D, "d10068addf30322424a85bbc6382cb762ae3fbe2"),
+            RomEntry("gs07.04a", 0x30000, 0x08000, 0x4382C0D2, "8615e62bc57b40d082f6ca211d64f22185bed1fd"),
+            RomEntry("gs06.02a", 0x38000, 0x08000, 0x4CAFE7A6, "fe501f3a5e9ce9e82e9708f1cd297f4c94ef0f81"),
+        ],
+        "sprites": [
+            RomEntry("gs22.06n", 0x00000, 0x08000, 0xDC9C508C, "920505dd4c63b177918feb4e54cca8a7948ec9d9"),
+            RomEntry("gs21.04n", 0x08000, 0x08000, 0x68883749, "c7bf2bf49c53feddf8f30b4001dc2d59b52b1c28"),
+            RomEntry("gs20.03n", 0x10000, 0x08000, 0x0BE932ED, "1c5af5884a23112dbc36579515d1cb497992da2f"),
+            RomEntry("gs19.01n", 0x18000, 0x08000, 0x63072F93, "cb3a2729782cf2855558d081fe92d28366228b8e"),
+            RomEntry("gs18.06l", 0x20000, 0x08000, 0xF69A3C7C, "e9eb9dfa7d53aa7b728150f91d05bfc3bf6f1e75"),
+            RomEntry("gs17.04l", 0x28000, 0x08000, 0x4E98562A, "0341b8a79be1d71a57d0d76ed890e15f9f92259e"),
+            RomEntry("gs16.03l", 0x30000, 0x08000, 0x0D99C3B3, "436c566b76f632242448671e3b6319f7d9f65322"),
+            RomEntry("gs15.01l", 0x38000, 0x08000, 0x7F14270E, "dd06c333c2ea097e25185a1423cd61e1b7afc42b"),
+        ],
+        "bgtiles": [
+            RomEntry("gs14.11c", 0x00000, 0x08000, 0x0AF4F7EB, "24a98fdeedeeaf1035b4af52d5a8dd5e47a5e62d"),
+        ],
+        "proms": [
+            RomEntry("g-01.03b", 0x00000, 0x00100, 0x02F55589, "8a3f98304aedf3aba1c08b615bf457752a480edc"),
+            RomEntry("g-02.04b", 0x00100, 0x00100, 0xE1E36DD9, "5bd88a35898a2d973045bdde8311aac3a12826de"),
+            RomEntry("g-03.05b", 0x00200, 0x00100, 0x989399C0, "e408e391f49ed0c7b9e16479fea44b809440fefc"),
+            RomEntry("g-04.09d", 0x00300, 0x00100, 0x906612B5, "7b727a6200c088538180758320ede84aa7e5b96d"),
+            RomEntry("g-06.14a", 0x00400, 0x00100, 0x4A9DA18B, "fed3b81b56aab2ed0a21ed1fcebe3f1ae095a13b"),
+            RomEntry("g-07.15a", 0x00500, 0x00100, 0xCB9394FC, "8ad0fde6a8ef8326d2da4b6dbf3b51f5f6c668c8"),
+            RomEntry("g-09.09f", 0x00600, 0x00100, 0x3CEE181E, "3f95bdb12391cb9b3673191bda8d09c84b36b4d3"),
+            RomEntry("g-08.08f", 0x00700, 0x00100, 0xEF91CDD2, "90b9191c9f10a153d64055a4238eb6e15b8c12bc"),
+            RomEntry("g-10.02j", 0x00800, 0x00100, 0x0EAF5158, "bafd4108708f66cd7b280e47152b108f3e254fc9"),
+            RomEntry("g-05.01f", 0x00900, 0x00100, 0x25C90C2A, "42893572bab757ec01e181fc418cb911638d37e0"),
+        ],
+    },
+    c_units=[
+        ("games/gunsmoke/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gunsmoke/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gunsmoke/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/gunsmoke/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/gunsmoke/game_gunsmoke.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/gunsmoke"],
+)
+
+GAMES[GUNSMOKE_SPEC.id] = GUNSMOKE_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

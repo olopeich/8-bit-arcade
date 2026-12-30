@@ -269,34 +269,47 @@ def harvest_z80_entries(
 
             elif ins.op == "JP_IND" and ins.args == (("rr", "HL"),):
                 tbl: Optional[int] = None
+                tbl_de: Optional[int] = None
                 has_add = False
-                max_ent = 48
-                # Walk backwards across the block; if the block starts right after an RST
-                # block split (e.g. `LD HL, tbl; RST 0x08; RST 0x18; JP (HL)`), also inspect
-                # a short window of preceding instructions in linear PC order.
-                window = blk[max(0, idx - 16):idx]
-                if not window and src_pc in pc_pos:
-                    pidx = pc_pos[src_pc]
-                    cand = [res.instructions[sorted_pcs[j]] for j in range(max(0, pidx - 8), pidx)]
-                    # Only cross contiguous instructions (no wide gap)
-                    window = []
-                    cur_end = src_pc
-                    for pi in reversed(cand):
-                        if cur_end - (pi.pc + pi.size) > 0:
-                            break
-                        window.append(pi)
-                        cur_end = pi.pc
-                    window.reverse()
+                has_add_de = False
+                max_ent = 128
+                # Walk backwards across the block; if the window is short (e.g. after an
+                # RST block split such as `LD HL, tbl; RST 0x08; RST 0x18; ...; JP (HL)`),
+                # prepend contiguous preceding instructions in linear PC order.
+                window = list(blk[max(0, idx - 16):idx])
+                if len(window) < 10 and src_pc in pc_pos:
+                    first_pc = window[0].pc if window else src_pc
+                    pidx = pc_pos.get(first_pc)
+                    if pidx is not None:
+                        prefix: List[Z80Instr] = []
+                        cur_end = first_pc
+                        for j in range(pidx - 1, max(-1, pidx - (10 - len(window)) - 1), -1):
+                            pi = res.instructions[sorted_pcs[j]]
+                            if cur_end - (pi.pc + pi.size) != 0:
+                                break
+                            if pi.flow in ("ret", "jump"):
+                                break
+                            prefix.append(pi)
+                            cur_end = pi.pc
+                        prefix.reverse()
+                        window = prefix + window
                 for pi in window:
                     v = _z80_ld16_imm(pi, "HL")
+                    v_de = _z80_ld16_imm(pi, "DE")
                     if v is not None:
                         tbl = v
+                    elif v_de is not None:
+                        tbl_de = v_de
                     elif pi.op == "ADD16" or (pi.flow == "rst" and pi.target in rst_add_helpers):
                         has_add = True
+                        if pi.op == "ADD16" and pi.args == (("rr", "HL"), ("rr", "DE")):
+                            has_add_de = True
                     else:
                         bnd = _z80_bound_imm(pi)
                         if bnd is not None:
                             max_ent = min(max_ent, bnd)
+                if tbl is None and has_add_de and tbl_de is not None:
+                    tbl = tbl_de
                 if tbl is not None and has_add:
                     scan_table(tbl, f"auto JP (HL) table 0x{tbl:04X} via 0x{src_pc:04X}", max_ent=max_ent, disallow_ext=True)
 
@@ -1830,34 +1843,49 @@ def harvest_z80_banked_entries(
 
             elif ins.op == "JP_IND" and ins.args == (("rr", "HL"),):
                 tbl_opt: Optional[int] = None
+                tbl_de_opt: Optional[int] = None
                 has_add = False
-                max_ent = 48
-                window = blk[max(0, idx - 16):idx]
-                if not window and src_key in key_pos:
-                    pidx = key_pos[src_key]
-                    cand_keys = [sorted_keys[j] for j in range(max(0, pidx - 8), pidx)]
-                    window = []
-                    cur_end = ins.pc
-                    for ck in reversed(cand_keys):
-                        cb, _ = split_z80_key(ck)
-                        if cb != cur_bank:
-                            break
-                        pi = res.instructions[ck]
-                        if cur_end - (pi.pc + pi.size) != 0:
-                            break
-                        window.append(pi)
-                        cur_end = pi.pc
-                    window.reverse()
+                has_add_de = False
+                max_ent = 128
+                window = list(blk[max(0, idx - 16):idx])
+                if len(window) < 10 and src_key in key_pos:
+                    first_pc = window[0].pc if window else ins.pc
+                    first_key = make_z80_key(first_pc, cur_bank, rom_img.bank_start, rom_img.bank_end)
+                    pidx = key_pos.get(first_key)
+                    if pidx is not None:
+                        prefix_b: List[Z80Instr] = []
+                        cur_end = first_pc
+                        for j in range(pidx - 1, max(-1, pidx - (10 - len(window)) - 1), -1):
+                            ck = sorted_keys[j]
+                            cb, _ = split_z80_key(ck)
+                            if cb != cur_bank:
+                                break
+                            pi = res.instructions[ck]
+                            if cur_end - (pi.pc + pi.size) != 0:
+                                break
+                            if pi.flow in ("ret", "jump"):
+                                break
+                            prefix_b.append(pi)
+                            cur_end = pi.pc
+                        prefix_b.reverse()
+                        window = prefix_b + window
                 for pi in window:
                     v = _z80_ld16_imm(pi, "HL")
+                    v_de = _z80_ld16_imm(pi, "DE")
                     if v is not None:
                         tbl_opt = v
+                    elif v_de is not None:
+                        tbl_de_opt = v_de
                     elif pi.op == "ADD16" or (pi.flow == "rst" and pi.target in rst_add_helpers):
                         has_add = True
+                        if pi.op == "ADD16" and pi.args == (("rr", "HL"), ("rr", "DE")):
+                            has_add_de = True
                     else:
                         bnd = _z80_bound_imm(pi)
                         if bnd is not None:
                             max_ent = min(max_ent, bnd)
+                if tbl_opt is None and has_add_de and tbl_de_opt is not None:
+                    tbl_opt = tbl_de_opt
                 if tbl_opt is not None and has_add:
                     scan_table(
                         tbl_opt,
@@ -1950,6 +1978,26 @@ def harvest_z80_banked_entries(
                         max_ent=max_ent,
                         disallow_ext=True,
                     )
+
+        # 4b) Synthetic return addresses (`LD HL, imm16; PUSH HL`) matching flat Z80 harvester
+        for sk, blk in res.blocks:
+            cur_bank, _ = split_z80_key(sk)
+            for i, ins in enumerate(blk):
+                if ins.op == "PUSH" and ins.args == (("rr", "HL"),) and i > 0:
+                    tgt = _z80_ld16_imm(blk[i - 1], "HL")
+                    if tgt is None or tgt < 0x0040:
+                        continue
+                    tkey = make_z80_key(tgt, cur_bank, rom_img.bank_start, rom_img.bank_end)
+                    if (
+                        rom_img.is_rom_key(tkey)
+                        and tkey not in all_entries
+                        and not (tkey in code_keys and tkey not in res.instructions)
+                        and quick_clean(tkey)
+                        and full_clean(tkey, disallow_ext=True)
+                    ):
+                        all_entries[tkey] = f"auto PUSH HL return addr via {fmt_z80_key(make_z80_key(ins.pc, cur_bank, rom_img.bank_start, rom_img.bank_end))}"
+                        discovered[tkey] = all_entries[tkey]
+                        added_round += 1
 
         # 5) RAM state-machine dataflow (`LD rr,(ram); JP (rr)` <- `LD (ram),rr`)
         ram_jp_slots_b: Dict[int, int] = {}
