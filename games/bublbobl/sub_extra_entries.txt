@@ -1,0 +1,6 @@
+# Bubble Bobble (bublbobl) sub Z80 static entry points
+0x07A5  # JP (HL) table 0x0785[2]
+0x07F6  # JP (HL) table 0x0785[5,6]
+0x07F7  # JP (HL) table 0x0785[3]
+0x0849  # JP (HL) table 0x0785[0,1,7..15]
+0x089C  # JP (HL) table 0x0785[4]

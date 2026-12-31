@@ -1,0 +1,15 @@
+# Lode Runner (set 1) main Z80 entry points
+0x6F4E  # auto LD IX target via 0x6F47
+0x70BF  # auto LD IX target via 0x7000
+0x719E  # auto LD IX target via 0x7197
+0x71A8  # auto LD IX target via 0x71A1
+0x71B5  # auto LD IX target via 0x71AD
+0x71C1  # auto LD IX target via 0x71B9
+0x71CD  # auto LD IX target via 0x71C1
+0x71D9  # auto LD IX target via 0x71CD
+0x71EB  # auto LD IX target via 0x71E3
+0x71F7  # auto LD IX target via 0x71EF
+0x7209  # auto LD IX target via 0x7201
+0x7223  # auto LD IX target via 0x720E
+0x7240  # auto LD IX target via 0x7239
+0x724A  # auto LD IX target via 0x7243

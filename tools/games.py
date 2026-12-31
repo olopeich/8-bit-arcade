@@ -3619,7 +3619,415 @@ GUNSMOKE_SPEC = GameSpec(
 
 GAMES[GUNSMOKE_SPEC.id] = GUNSMOKE_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC]
+# Lode Runner (set 1, Irem M62, 1984) — MAME ROM_START( ldrun )
+LDRUN_SPEC = GameSpec(
+    id="ldrun",
+    title="Lode Runner (set 1)",
+    zip_name="ldrun.zip",
+    rom_dir="rom/ldrun",
+    extra_entries="games/ldrun/extra_entries.txt",
+    missing_file="faltantes_ldrun.txt",
+    state_file="resume_ldrun.bin",
+    exe_name="games/ldrun.exe",
+    cfg_path="games/ldrun/ldrun.cfg",
+    display_name="Lode Runner",
+    set_name="ldrun",
+    year=1984,
+    manufacturer="Irem",
+    hardware="Z80 + M6803 + 2x AY + 2x MSM5205",
+    directions=4,
+    num_buttons=2,
+    btn1_label="Dig Left",
+    btn2_label="Dig Right",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038, 0x0066),
+    sound_cpu="m6803",
+    sound_extra_entries="games/ldrun/sound_extra_entries.txt",
+    sound_rom_base=0xE000,
+    region_sizes={
+        "maincpu":         0x08000,  # lr-a-4e..4a (32 KB flat)
+        "audiocpu":        0x10000,  # lr-a-3f @ C000, lr-a-3h @ E000
+        "gfx1":            0x06000,  # characters (8x8x3 planar)
+        "gfx2":            0x06000,  # sprites (16x16x3 planar, 256 sprites)
+        "spr_height_prom": 0x00020,  # lr-b-5p
+        "spr_color_proms": 0x00300,  # lr-b-1m/1n/1l
+        "chr_color_proms": 0x00300,  # lr-e-3m/3l/3n
+        "timing":          0x00100,  # lr-b-6f
+    },
+    roms={
+        "maincpu": [
+            RomEntry("lr-a-4e", 0x0000, 0x2000, 0x5D7E2A4D, "fe8aeff360f6c3a8606d67a8b95148c3c2ef7267"),
+            RomEntry("lr-a-4d", 0x2000, 0x2000, 0x96F20473, "e400c43f3f32e12f68ca204c60bcebdb2b3da55d"),
+            RomEntry("lr-a-4b", 0x4000, 0x2000, 0xB041C4A9, "77768b03ea2497e25c3e47b68a0eb2fe3e9aea35"),
+            RomEntry("lr-a-4a", 0x6000, 0x2000, 0x645E42AA, "c806ffce7ece418bad86854c987f78c70c13e492"),
+        ],
+        "audiocpu": [
+            RomEntry("lr-a-3f", 0xC000, 0x2000, 0x7A96ACCD, "e94815dbfaabbb562df8f3298060aa6bd7825904"),
+            RomEntry("lr-a-3h", 0xE000, 0x2000, 0x3F7F3939, "7ee25a21e74995bfb36ac11b45d384b33a6d8515"),
+        ],
+        "gfx1": [
+            RomEntry("lr-e-2d", 0x0000, 0x2000, 0x24F9B58D, "e33224b910d37aaa85713b954c8dd50996245a8c"),
+            RomEntry("lr-e-2j", 0x2000, 0x2000, 0x43175E08, "9dbafb27d46cf7df35f343a8753e8d91ea706993"),
+            RomEntry("lr-e-2f", 0x4000, 0x2000, 0xE0317124, "b766bd21e2da1673d2054148f62d61c33c95d38e"),
+        ],
+        "gfx2": [
+            RomEntry("lr-b-4k", 0x0000, 0x2000, 0x8141403E, "65fa6bc872fb07c71aacbbcc35cee766b2877896"),
+            RomEntry("lr-b-3n", 0x2000, 0x2000, 0x55154154, "35304676e1ab55adccdabdc766a4e0e0901d3cd0"),
+            RomEntry("lr-b-4c", 0x4000, 0x2000, 0x924E34D0, "6a841419797a129235fc7d0405a5be55e8d703da"),
+        ],
+        "spr_height_prom": [
+            RomEntry("lr-b-5p", 0x0000, 0x0020, 0xE01F69E2, "0d00ef348025ea4a9c274a7e3dbb006217d8449d"),
+        ],
+        "spr_color_proms": [
+            RomEntry("lr-b-1m", 0x0000, 0x0100, 0x4BAE1C25, "17a9e2567d9d648dca69510bb201f8af0738b068"),
+            RomEntry("lr-b-1n", 0x0100, 0x0100, 0x9CD3DB94, "bff95965f946df0e4af1f99db5b2468bf1d4403f"),
+            RomEntry("lr-b-1l", 0x0200, 0x0100, 0x08D8CF9A, "a46213e0dc04e44b0544401eb341fd49eef331dd"),
+        ],
+        "chr_color_proms": [
+            RomEntry("lr-e-3m", 0x0000, 0x0100, 0x53040416, "2c6915164d1c31afc60a21b557abdf023d5b3f46"),
+            RomEntry("lr-e-3l", 0x0100, 0x0100, 0x67786037, "cd40dfd94295afe57139733752643cf48b8566b1"),
+            RomEntry("lr-e-3n", 0x0200, 0x0100, 0x5B716837, "e3ea250891fec43a97e92ac1c3a4fbb5ee2d4a4d"),
+        ],
+        "timing": [
+            RomEntry("lr-b-6f", 0x0000, 0x0100, 0x34D88D3C, "727f4c5cfff33538886fa0a29fd119aa085d7008"),
+        ],
+    },
+    c_units=[
+        ("games/ldrun/ay8910.c",     ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ldrun/msm5205.c",    ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ldrun/audio.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ldrun/hw.c",         ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/ldrun/video.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/ldrun/game_ldrun.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/ldrun"],
+)
+
+GAMES[LDRUN_SPEC.id] = LDRUN_SPEC
+
+# Popeye (revision D, Nintendo TPP2, 1982) — MAME ROM_START( popeye )
+POPEYE_SPEC = GameSpec(
+    id="popeye",
+    title="Popeye (revision D)",
+    zip_name="popeye.zip",
+    rom_dir="rom/popeye",
+    extra_entries="games/popeye/extra_entries.txt",
+    missing_file="faltantes_popeye.txt",
+    state_file="resume_popeye.bin",
+    exe_name="games/popeye.exe",
+    cfg_path="games/popeye/popeye.cfg",
+    display_name="Popeye",
+    set_name="popeye",
+    year=1982,
+    manufacturer="Nintendo",
+    hardware="Z80 + AY-3-8910A",
+    directions=4,
+    num_buttons=1,
+    btn1_label="Punch",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="popeye_tpp2",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0066),
+    region_sizes={
+        "maincpu": 0x8000,  # 32 KB encrypted Z80 program ROM
+        "gfx1":    0x0800,  # 2 KB (second half of tpp2-v.5n) 8x8 1bpp chars
+        "gfx2":    0x8000,  # 32 KB 16x16 2bpp sprites (512 sprites)
+        "proms":   0x0040,  # 32 B BG pal + 32 B char pal
+        "sprpal":  0x0200,  # raw 256 B low-nibble + 256 B high-nibble sprite pal
+        "timing":  0x0100,  # 256 B video timing PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("tpp2-c.7a", 0x0000, 0x2000, 0x9AF7C821, "592acfe221b5c3bd9b920f639b141f37a56d6997"),
+            RomEntry("tpp2-c.7b", 0x2000, 0x2000, 0xC3704958, "af96d10fa9bdb86b00c89d10f67cb5ca5586f446"),
+            RomEntry("tpp2-c.7c", 0x4000, 0x2000, 0x5882EBF9, "5531229b37f9ba0ede7fdc24909e3c3efbc8ade4"),
+            RomEntry("tpp2-c.7e", 0x6000, 0x2000, 0xEF8649CA, "a0157f91600e56e2a953dadbd76da4330652e5c8"),
+        ],
+        "gfx1": [
+            RomEntry("tpp2-v.5n", 0x0000, 0x1000, 0xCCA61DDD, "239f87947c3cc8c6693c295ebf5ea0b7638b781c",
+                     chunks=((0x0800, 0x0000, 0x0800),)),
+        ],
+        "gfx2": [
+            RomEntry("tpp2-v.1e", 0x0000, 0x2000, 0x0F2CD853, "426c9b4f6579bfcebe72b976bfe4f05147d53f96"),
+            RomEntry("tpp2-v.1f", 0x2000, 0x2000, 0x888F3474, "ddee56b2b49bd50aaf9c98d8ef6e905e3f6ab859"),
+            RomEntry("tpp2-v.1j", 0x4000, 0x2000, 0x7E864668, "8e275dbb1c586f4ebca7548db05246ef0f56d7b1"),
+            RomEntry("tpp2-v.1k", 0x6000, 0x2000, 0x49E1D170, "bd51a4e34ce8109f26954760156e3cf05fb9db57"),
+        ],
+        "proms": [
+            RomEntry("tpp2-c.4a", 0x0000, 0x0020, 0x375E1602, "d84159a0af5db577821c43712bc733329a43af80"),
+            RomEntry("tpp2-c.3a", 0x0020, 0x0020, 0xE950BEA1, "0b48082fe79d9fcdca7e80caff1725713d0c3163"),
+        ],
+        "sprpal": [
+            RomEntry("tpp2-c.5b", 0x0000, 0x0100, 0xC5826883, "f2c4d3473b3bfa55bffad003dc1fd79540e7e0d1"),
+            RomEntry("tpp2-c.5a", 0x0100, 0x0100, 0xC576AFBA, "013c8e8db08a03c7ba156cfefa671d26155fe835"),
+        ],
+        "timing": [
+            RomEntry("tpp2-v.7j", 0x0000, 0x0100, 0xA4655E2E, "2a620932fccb763c6c667278c0914f31b9f00ddf"),
+        ],
+    },
+    c_units=[
+        ("games/popeye/ay8910.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/popeye/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/popeye/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/popeye/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/popeye/game_popeye.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/popeye"],
+)
+
+GAMES[POPEYE_SPEC.id] = POPEYE_SPEC
+
+# Vigilante (bootleg, Irem M75 hardware, 1988) — MAME ROM_START( vigilantbl )
+VIGILANT_SPEC = GameSpec(
+    id="vigilant",
+    title="Vigilante (bootleg)",
+    zip_name="vigilant.zip",
+    rom_dir="rom/vigilant",
+    extra_entries="games/vigilant/extra_entries.txt",
+    missing_file="faltantes_vigilant.txt",
+    state_file="resume_vigilant.bin",
+    exe_name="games/vigilant.exe",
+    cfg_path="games/vigilant/vigilant.cfg",
+    display_name="Vigilante",
+    set_name="vigilantbl",
+    year=1988,
+    manufacturer="Irem (bootleg)",
+    hardware="Dual Z80 + YM2151 + 8-bit DAC",
+    directions=4,
+    num_buttons=2,
+    btn1_label="Punch",
+    btn2_label="Kick",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0038),
+    sound_cpu="z80",
+    sound_extra_entries="games/vigilant/sound_extra_entries.txt",
+    sound_missing_file="faltantes_vigilant_snd.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0008, 0x0018, 0x0028, 0x0066),
+    region_sizes={
+        "maincpu":  0x08000,  # g07_c03.bin (32 KB flat code/data)
+        "maindata": 0x10000,  # j07_c04.bin (4 x 16 KB data banks at 0x8000..0xBFFF)
+        "audiocpu": 0x0F000,  # g05_c02.bin (first 60 KB; 0xF000..0xFFFF is RAM)
+        "chars":    0x20000,  # 8x8x4 planar chars
+        "sprites":  0x80000,  # 16x16x4 planar sprites
+        "bgtiles":  0x40000,  # 3 x 64 KB panoramic rear BG ROMs (page 3 zero)
+        "m72":      0x10000,  # 64 KB 8-bit PCM sample ROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("g07_c03.bin", 0x00000, 0x08000, 0x9DCCA081, "6d086b70e6bf1fbafa746ef5c82334645f199be9"),
+        ],
+        "maindata": [
+            RomEntry("j07_c04.bin", 0x00000, 0x10000, 0xE0159105, "da6d74ec075863c67c0ce21b07a54029d138f688"),
+        ],
+        "audiocpu": [
+            RomEntry("g05_c02.bin", 0x00000, 0x10000, 0x10582B2D, "6e7e5f07c49b347b427572efeb180c89f49bf2c7",
+                     chunks=((0x0000, 0x0000, 0xF000),)),
+        ],
+        "chars": [
+            RomEntry("f05_c08.bin", 0x00000, 0x10000, 0x01579D20, "e58d8ca0ea0ac9d77225bf55faa499d1565924f9"),
+            RomEntry("h05_c09.bin", 0x10000, 0x10000, 0x4F5872F0, "6af21ba1c94097eecce30585983b4b07528c8635"),
+        ],
+        "sprites": [
+            RomEntry("n07_c12.bin", 0x00000, 0x10000, 0x10AF8EB2, "664b178b248babc43a9af0fe140fe57bc7367762"),
+            RomEntry("k07_c10.bin", 0x10000, 0x10000, 0x9576F304, "0ec2a7d3d82208e2a9a4ef9ab2824e6fe26ebbe5"),
+            RomEntry("o07_c13.bin", 0x20000, 0x10000, 0xB1D9D4DC, "1aacf6b0ff8d102880d3dce3b55cd1488edb90cf"),
+            RomEntry("l07_c11.bin", 0x30000, 0x10000, 0x4598BE4A, "6b68ec94bdee0e58133a8d3891054ef44a8ff0e5"),
+            RomEntry("t07_c16.bin", 0x40000, 0x10000, 0xF5425E42, "c401263b6a266d3e9cd23133f1d823fb4b095e3d"),
+            RomEntry("p07_c14.bin", 0x50000, 0x10000, 0xCB50A17C, "eb15704f715b6475ae7096f8d82f1b20f8277c71"),
+            RomEntry("v07_c17.bin", 0x60000, 0x10000, 0x959BA3C7, "dcd2a885ae7b61210cbd55a38ccbe91c73d071b0"),
+            RomEntry("s07_c15.bin", 0x70000, 0x10000, 0x7F2E91C5, "27dcc9b696834897c36c0b7a1c6202d93f41ad8d"),
+        ],
+        "bgtiles": [
+            RomEntry("d01_c05.bin", 0x00000, 0x10000, 0x81B1EE5C, "2014165ec71f089fecb5a3e60b939cc0f565d7f1"),
+            RomEntry("e01_c06.bin", 0x10000, 0x10000, 0xD0D33673, "39761d97a71deaf7f17233d5bd5a55dbb1e6b30e"),
+            RomEntry("f01_c07.bin", 0x20000, 0x10000, 0xAAE81695, "ca8e136eca3543b27f3a61b105d4a280711cd6ea"),
+        ],
+        "m72": [
+            RomEntry("d04_c01.bin", 0x00000, 0x10000, 0x9B85101D, "6b8a0f33b9b66bb968f7b61e49d19a6afad8db95"),
+        ],
+    },
+    c_units=[
+        ("games/vigilant/ym2151.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/vigilant/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/vigilant/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/vigilant/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/vigilant/game_vigilant.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/vigilant"],
+)
+
+GAMES[VIGILANT_SPEC.id] = VIGILANT_SPEC
+
+# Amidar (older, Konami turtles hardware, 1981) — MAME ROM_START( amidar1 )
+AMIDAR_SPEC = GameSpec(
+    id="amidar",
+    title="Amidar (older)",
+    zip_name="amidar.zip",
+    rom_dir="rom/amidar",
+    extra_entries="games/amidar/extra_entries.txt",
+    missing_file="faltantes_amidar.txt",
+    state_file="resume_amidar.bin",
+    exe_name="games/amidar.exe",
+    cfg_path="games/amidar/amidar.cfg",
+    display_name="Amidar",
+    set_name="amidar1",
+    year=1981,
+    manufacturer="Konami",
+    hardware="Dual Z80 + 2x AY-3-8910A",
+    directions=4,
+    num_buttons=1,
+    btn1_label="Jump",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    noreturn_rst=frozenset({0x0028}),
+    initial_seeds=(0x0000, 0x0066),
+    sound_cpu="z80",
+    sound_extra_entries="games/amidar/sound_extra_entries.txt",
+    sound_missing_file="faltantes_amidar_snd.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x4000,  # 16 KB unencrypted Z80 program ROM
+        "audiocpu": 0x2000,  # 8 KB unencrypted Z80 sound ROM
+        "gfx1":     0x1000,  # 4 KB 2bpp chars + sprites
+        "proms":    0x0020,  # 32 B color PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("amidar.2c", 0x0000, 0x1000, 0xC294BF27, "399325bf1559e8cdbddf7cfbf0dc739f9ed72ef0"),
+            RomEntry("amidar.2e", 0x1000, 0x1000, 0xE6E96826, "e9c4f8c594640424b456505e676352a98b758c03"),
+            RomEntry("amidar.2f", 0x2000, 0x1000, 0x3656BE6F, "9d652f66bedcf17a6453c0e0ead30bfd7ea0bd0a"),
+            RomEntry("amidar.2h", 0x3000, 0x1000, 0x1BE170BD, "c047bc393b297c0d47668a5f6f4870e3fac937ef"),
+        ],
+        "audiocpu": [
+            RomEntry("amidar.5c", 0x0000, 0x1000, 0xC4B66AE4, "9d09dbde4019f7be3abe0815b0e06d542c01c255"),
+            RomEntry("amidar.5d", 0x1000, 0x1000, 0x806785AF, "c8c85e3a6a204feccd7859b4527bd649e96134b4"),
+        ],
+        "gfx1": [
+            RomEntry("amidar.5f", 0x0000, 0x0800, 0x5E51E84D, "dfe84db7e2b1a45a1d484fcf37291f536bc5324c"),
+            RomEntry("amidar.5h", 0x0800, 0x0800, 0x2F7F1C30, "83c330eca20dfcc6a4099001943b9ed7a7c3db5b"),
+        ],
+        "proms": [
+            RomEntry("amidar.clr", 0x0000, 0x0020, 0xF940DCC3, "1015e56f37c244a850a8f4bf0e36668f047fd46d"),
+        ],
+    },
+    c_units=[
+        ("games/amidar/ay8910.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/amidar/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/amidar/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/amidar/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/amidar/game_amidar.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/amidar"],
+)
+
+GAMES[AMIDAR_SPEC.id] = AMIDAR_SPEC
+
+# Bubble Bobble (Japan, Ver 0.1, Taito 1986) — MAME ROM_START( bublbobl )
+BUBLBOBL_SPEC = GameSpec(
+    id="bublbobl",
+    title="Bubble Bobble (Japan, Ver 0.1)",
+    zip_name="bublbobl.zip",
+    rom_dir="rom/bublbobl",
+    extra_entries="games/bublbobl/extra_entries.txt",
+    missing_file="faltantes_bublbobl.txt",
+    state_file="resume_bublbobl.bin",
+    exe_name="games/bublbobl.exe",
+    cfg_path="games/bublbobl/bublbobl.cfg",
+    display_name="Bubble Bobble",
+    set_name="bublbobl",
+    year=1986,
+    manufacturer="Taito",
+    hardware="Triple Z80 + MC6801U4 + YM2203 + YM3526",
+    directions=2,
+    num_buttons=2,
+    btn1_label="Bubble",
+    btn2_label="Jump",
+    has_difficulty=True,
+    has_overclock=False,
+    cpu="z80",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_addr=0xFB40,
+    bank_layout="fixed32k_banks16k",
+    bank_mask=0x03,
+    initial_seeds=(0x0000, 0x0008, 0x0010, 0x0018, 0x0020, 0x0028, 0x0030, 0x0038, 0x044D),
+    sub_cpu="z80",
+    sub_extra_entries="games/bublbobl/sub_extra_entries.txt",
+    sub_missing_file="faltantes_bublbobl_sub.txt",
+    sound_cpu="z80",
+    sound_extra_entries="games/bublbobl/sound_extra_entries.txt",
+    sound_missing_file="faltantes_bublbobl_snd.txt",
+    sound_initial_seeds=(0x0000, 0x0038, 0x0066),
+    mcu_cpu="m6801",
+    mcu_extra_entries="games/bublbobl/mcu_extra_entries.txt",
+    mcu_missing_file="faltantes_bublbobl_mcu.txt",
+    mcu_rom_base=0xF000,
+    region_sizes={
+        "maincpu":  0x20000,  # 32 KB fixed (0x0000..0x7FFF) + 4x16 KB banks (0x10000..0x1FFFF)
+        "sub":      0x08000,  # 32 KB sub Z80 ROM (a78-08.37)
+        "audiocpu": 0x08000,  # 32 KB audio Z80 ROM (a78-07.46)
+        "mcu":      0x01000,  # 4 KB MC6801U4 MCU ROM (a78-01.17 @ 0xF000..0xFFFF)
+        "gfx1":     0x80000,  # 12x32 KB 4bpp inverted gfx (gaps at 0x30000, 0x70000)
+        "proms":    0x00100,  # 256 B video timing PROM (a71-25.41)
+    },
+    roms={
+        "maincpu": [
+            RomEntry("a78-06-1.51", 0x00000, 0x08000, 0x567934B6, "b0c4d49fd551f465d148c25c3e80b278835e2f0d"),
+            RomEntry("a78-05-1.52", 0x10000, 0x10000, 0x9F8EE242, "924150d4e7e087a9b2b0a294c2d0e9903a266c6c"),
+        ],
+        "sub": [
+            RomEntry("a78-08.37",   0x00000, 0x08000, 0xAE11A07B, "af7a335c8da637103103cc274e077f123908ebb7"),
+        ],
+        "audiocpu": [
+            RomEntry("a78-07.46",   0x00000, 0x08000, 0x4F9A26E8, "3105b34b88a7134493c2b3f584729f8b0407a011"),
+        ],
+        "mcu": [
+            RomEntry("a78-01.17",   0x00000, 0x01000, 0xB1BFB53D, "31b8f31acd3aa394acd80db362774749842e1285"),
+        ],
+        "gfx1": [
+            RomEntry("a78-09.12",   0x00000, 0x08000, 0x20358C22, "2297af6c53d5807bf90a8e081075b8c72a994fc5"),
+            RomEntry("a78-10.13",   0x08000, 0x08000, 0x930168A9, "fd358c3c3b424bca285f67a1589eb98a345ff670"),
+            RomEntry("a78-11.14",   0x10000, 0x08000, 0x9773E512, "33c1687ee575d66bf0e98add45d06da827813765"),
+            RomEntry("a78-12.15",   0x18000, 0x08000, 0xD045549B, "0c12077d3ddc2ce6aa45a0224ad5540f3f218446"),
+            RomEntry("a78-13.16",   0x20000, 0x08000, 0xD0AF35C5, "c5a89f4d73acc0db86654540b3abfd77b3757db5"),
+            RomEntry("a78-14.17",   0x28000, 0x08000, 0x7B5369A8, "1307b26d80e6f36ebe6c442bebec41d20066eaf9"),
+            RomEntry("a78-15.30",   0x40000, 0x08000, 0x6B61A413, "44eddf12fb46fceca2addbe6da929aaea7636b13"),
+            RomEntry("a78-16.31",   0x48000, 0x08000, 0xB5492D97, "d5b045e3ebaa44809757a4220cefb3c6815470da"),
+            RomEntry("a78-17.32",   0x50000, 0x08000, 0xD69762D5, "3326fef4e0bd86681a3047dc11886bb171ecb609"),
+            RomEntry("a78-18.33",   0x58000, 0x08000, 0x9F243B68, "32dce8d311a4be003693182a999e4053baa6bb0a"),
+            RomEntry("a78-19.34",   0x60000, 0x08000, 0x66E9438C, "b94e62b6fbe7f4e08086d0365afc5cff6e0ccafd"),
+            RomEntry("a78-20.35",   0x68000, 0x08000, 0x9EF863AD, "29f91b5a3765e4d6e6c3382db1d8d8297b6e56c8"),
+        ],
+        "proms": [
+            RomEntry("a71-25.41",   0x00000, 0x00100, 0x2D0F8545, "089c31e2f614145ef2743164f7b52ae35bc06808"),
+        ],
+    },
+    c_units=[
+        ("games/bublbobl/ym2203.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bublbobl/ym3526.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bublbobl/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bublbobl/mcu.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/bublbobl/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/bublbobl/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/bublbobl/game_bublbobl.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/bublbobl"],
+)
+
+GAMES[BUBLBOBL_SPEC.id] = BUBLBOBL_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC, LDRUN_SPEC, POPEYE_SPEC, VIGILANT_SPEC, AMIDAR_SPEC, BUBLBOBL_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

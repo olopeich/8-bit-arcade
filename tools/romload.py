@@ -300,6 +300,37 @@ def _decrypt_mooncrst(raw: bytes) -> bytes:
     return bytes(out)
 
 
+def _decrypt_popeye_tpp2(raw: bytes) -> bytes:
+    """Popeye (TPP2) in-place decryption (opcodes + data) per MAME tpp2_state::decrypt_rom."""
+    out = bytearray(len(raw))
+    for i in range(len(raw)):
+        # bitswap<16>(i, 15,14,13,12,11,10,8,7,6,3,9,5,4,2,1,0) ^ 0x3F
+        src_addr = (
+            (i & 0xFC00)
+            | (((i >> 8) & 1) << 9)
+            | (((i >> 7) & 1) << 8)
+            | (((i >> 6) & 1) << 7)
+            | (((i >> 3) & 1) << 6)
+            | (((i >> 9) & 1) << 5)
+            | (((i >> 5) & 1) << 4)
+            | (((i >> 4) & 1) << 3)
+            | (i & 0x0007)
+        ) ^ 0x3F
+        v = raw[src_addr]
+        # bitswap<8>(v, 3,4,2,5,1,6,0,7)
+        out[i] = (
+            (((v >> 3) & 1) << 7)
+            | (((v >> 4) & 1) << 6)
+            | (((v >> 2) & 1) << 5)
+            | (((v >> 5) & 1) << 4)
+            | (((v >> 1) & 1) << 3)
+            | (((v >> 6) & 1) << 2)
+            | ((v & 1) << 1)
+            | ((v >> 7) & 1)
+        )
+    return bytes(out)
+
+
 def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
     """Load and optionally verify all ROM regions for the given GameSpec."""
     rom_path = Path(rom_dir)
@@ -336,6 +367,8 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
         regions["maincpu_opcodes"] = _decrypt_deco_222(regions["maincpu"])
     elif spec.decrypt == "mooncrst" and "maincpu" in regions:
         regions["maincpu"] = _decrypt_mooncrst(regions["maincpu"])
+    elif spec.decrypt == "popeye_tpp2" and "maincpu" in regions:
+        regions["maincpu"] = _decrypt_popeye_tpp2(regions["maincpu"])
 
     return regions
 

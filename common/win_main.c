@@ -876,6 +876,17 @@ int main(int argc, char **argv) {
     char wnd_title[160];
     snprintf(wnd_title, sizeof(wnd_title), "%s (Static Recomp)", g_drv->title);
 
+    if (cli_scale < 0) {
+        RECT work;
+        if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0)) {
+            int max_w = work.right - work.left - 32;
+            int max_h = work.bottom - work.top - 64;
+            while (scale > 1 && (g_drv->fb_w * scale > max_w || g_drv->fb_h * scale > max_h)) {
+                scale--;
+            }
+        }
+    }
+
     RECT wr = { 0, 0, g_drv->fb_w * scale, g_drv->fb_h * scale };
     AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
     g_hwnd = CreateWindowExA(

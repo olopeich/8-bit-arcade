@@ -1,0 +1,4 @@
+# Bubble Bobble (bublbobl) MC6801U4 MCU static entry points
+0xF000  # RESET vector (JMP 0xFEBB)
+0xF046  # IRQ1 vector (VBlank)
+0xF092  # OCF1 vector

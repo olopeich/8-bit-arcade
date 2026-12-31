@@ -1,0 +1,2 @@
+# Extra M6803 sound CPU entry addresses discovered at runtime.
+# Format: 0xXXXX  # optional comment

@@ -905,11 +905,24 @@ def ensure_sub_generated_c(
         return True, added_count
     if spec.sub_cpu == "z80" and regions and "sub" in regions:
         sub_rom = regions["sub"][:0xC000] if len(regions["sub"]) > 0xC000 else regions["sub"]
+        sub_extra = Path(spec.sub_extra_entries) if spec.sub_extra_entries else None
+        added_count = 0
+        if spec.sub_missing_file and sub_extra is not None:
+            sub_missing = Path(spec.sub_missing_file)
+            added_count, added_addrs = merge_missing_into_extra_range(
+                sub_missing, sub_extra, 0x0000, len(sub_rom), clear_missing=True
+            )
+            if added_count > 0:
+                print(
+                    f"[MERGE-SUB] ({spec.id}) +{added_count} entry/entries from '{sub_missing}' -> '{sub_extra}': "
+                    + ", ".join(f"0x{a:04X}" for a in added_addrs)
+                )
         gen_h = out_dir / "z80_sub_gen.h"
         gen_c = out_dir / "z80_sub_gen.c"
         stamp = obj_dir / "sub_z80_used.sha1"
         rhash = hashlib.sha1(sub_rom).hexdigest()
-        stamp_val = f"z80-v2|{rhash}"
+        ehash = sha1_file(sub_extra) if (sub_extra and sub_extra.exists()) else ""
+        stamp_val = f"z80-v3|{rhash}|{ehash}" if ehash else f"z80-v2|{rhash}"
         need_gen = (
             not gen_h.exists()
             or not gen_c.exists()
@@ -917,11 +930,14 @@ def ensure_sub_generated_c(
             or stamp.read_text(encoding="utf-8").strip() != stamp_val
         )
         if not need_gen:
-            return False, 0
+            return False, added_count
 
+        extra_addrs = sorted({
+            a for a, _ in load_addr_file(sub_extra) if 0 <= a < len(sub_rom)
+        }) if (sub_extra and sub_extra.exists()) else []
         res_sub = analyze(
             sub_rom,
-            extra_entries=[],
+            extra_entries=extra_addrs,
             noreturn_rst=frozenset(),
             initial_seeds=(0x0000, 0x0038, 0x0066),
         )
@@ -932,10 +948,10 @@ def ensure_sub_generated_c(
         stamp.write_text(stamp_val + "\n", encoding="utf-8")
         pct = (100.0 * res_sub.covered_bytes / res_sub.rom_size) if res_sub.rom_size else 0.0
         print(
-            f"[GEN-SUB] ({spec.id}) Z80 instrs={len(res_sub.instructions)} | "
+            f"[GEN-SUB] ({spec.id}) Z80 extra={len(extra_addrs)} | instrs={len(res_sub.instructions)} | "
             f"blocks={len(res_sub.blocks)} | cov={pct:.2f}% | ind={len(res_sub.indirect_sites)} | illegal={len(res_sub.illegal_sites)}"
         )
-        return True, 0
+        return True, added_count
     if spec.sub_cpu == "m6803" and regions and "sub" in regions:
         sub_rom = regions["sub"]
         code_start = 0x10000 - len(sub_rom)
@@ -1363,8 +1379,8 @@ def ensure_mcu_generated_c(
     out_dir: Path,
     obj_dir: Path,
 ) -> Tuple[bool, int]:
-    """Regenerate gen/<game>/m6803_mcu_gen.* if spec has a recompiled HD63701 MCU."""
-    if spec.mcu_cpu != "hd63701" or not regions or "mcu" not in regions:
+    """Regenerate gen/<game>/m6803_mcu_gen.* if spec has a recompiled M6801/M6803/HD63701 MCU."""
+    if spec.mcu_cpu not in ("hd63701", "m6801", "m6803") or not regions or "mcu" not in regions:
         return False, 0
     mcu_rom = regions["mcu"]
     rom_base = spec.mcu_rom_base
@@ -1395,7 +1411,8 @@ def ensure_mcu_generated_c(
     gen_c = out_dir / "m6803_mcu_gen.c"
     stamp = obj_dir / "mcu_extra_used.sha1"
     ehash = sha1_file(mcu_extra) if (mcu_extra and mcu_extra.exists()) else ""
-    stamp_val = f"hd63701-v2|{ehash}"
+    is_hd63701 = spec.mcu_cpu == "hd63701"
+    stamp_val = f"{spec.mcu_cpu}-v2|{ehash}"
     need_gen = (
         not gen_h.exists()
         or not gen_c.exists()
@@ -1416,16 +1433,17 @@ def ensure_mcu_generated_c(
         code_start=code_start,
         code_end=0x10000,
         extra_entries=extra_addrs,
-        hd63701=True,
+        hd63701=is_hd63701,
     )
     fn_name = f"{spec.id}_mcu_hd63701_run"
     transpile_m6803(res, out_dir=out_dir, prefix="m6803_mcu_gen", func_name=fn_name)
-    write_m6803_report(res, out_dir / "mcu_analysis_report.txt", title=f"{spec.title} (MCU HD63701V0)")
+    label = "HD63701V0" if is_hd63701 else spec.mcu_cpu.upper()
+    write_m6803_report(res, out_dir / "mcu_analysis_report.txt", title=f"{spec.title} (MCU {label})")
     obj_dir.mkdir(parents=True, exist_ok=True)
     stamp.write_text(stamp_val + "\n", encoding="utf-8")
     pct = (100.0 * res.covered_bytes / res.total_rom_bytes) if res.total_rom_bytes else 0.0
     print(
-        f"[GEN-MCU] ({spec.id}) HD63701 extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
+        f"[GEN-MCU] ({spec.id}) {label} extra={len(extra_addrs)} | instrs={len(res.instructions)} | "
         f"blocks={len(res.blocks)} | cov={pct:.2f}% | ind={len(res.indirect_sites)} | illegal={len(res.illegal_sites)}"
     )
     return True, added_count
@@ -1571,11 +1589,13 @@ def build_exe(
     else:
         unit_defs = _collect_z80_shards("z80_gen")
     added_cpurt = (spec.cpu == "z80")
+    added_m6803rt = (spec.cpu == "m6809_namcos1")
     if spec.sub_cpu == "m6809":
         unit_defs.extend(_collect_m6809_shards("m6809_sub_gen"))
     elif spec.sub_cpu == "m6803":
-        if spec.sound_cpu != "m6803":
+        if not added_m6803rt:
             unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_m6803rt = True
         unit_defs.append((out_dir / "m6803_sub_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sub_cpu == "z80":
         if not added_cpurt:
@@ -1596,7 +1616,9 @@ def build_exe(
             unit_defs.append((Path("common/m6809rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
         unit_defs.extend(_collect_m6809_shards("m6809_sound_gen"))
     elif spec.sound_cpu == "m6803":
-        unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+        if not added_m6803rt:
+            unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_m6803rt = True
         unit_defs.append((out_dir / "m6803_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sound_cpu == "m6502":
         if spec.cpu != "m6502":
@@ -1604,7 +1626,10 @@ def build_exe(
         unit_defs.append((out_dir / "m6502_sound_gen.c", ["-std=c11", "-O1", "-w"]))
     elif spec.sound_cpu == "s2650":
         unit_defs.append((out_dir / "s2650_sound_gen.c", ["-std=c11", "-O1", "-w"]))
-    if spec.mcu_cpu == "hd63701":
+    if spec.mcu_cpu in ("hd63701", "m6801", "m6803"):
+        if not added_m6803rt:
+            unit_defs.append((Path("common/m6803rt.c"), ["-std=c11", "-O2", "-Wall", "-Wextra"]))
+            added_m6803rt = True
         unit_defs.append((out_dir / "m6803_mcu_gen.c", ["-std=c11", "-O1", "-w"]))
     if spec.adpcm_cpu == "z80":
         unit_defs.append((out_dir / "z80_adpcm_gen.c", ["-std=c11", "-O1", "-w"]))
