@@ -172,7 +172,7 @@ def build_m6809_rom_image(spec: GameSpec, main_rom: bytes) -> M6809RomImage:
     return build_m6809_rom_image_for(spec.bank_layout, spec.bank_start, spec.bank_end, main_rom)
 
 
-def build_z80_rom_image(spec: GameSpec, main_rom: bytes) -> Z80RomImage:
+def build_z80_rom_image(spec: GameSpec, main_rom: bytes, op_rom: bytes | None = None) -> Z80RomImage:
     """Build a bank-aware Z80 ROM image matching the driver's memory map."""
     if spec.bank_layout in ("blktiger", "fixed32k_banks16k"):
         bank_count = max(0, (len(main_rom) - 0x10000) // 0x4000)
@@ -180,11 +180,22 @@ def build_z80_rom_image(spec: GameSpec, main_rom: bytes) -> Z80RomImage:
             b: main_rom[0x10000 + b * 0x4000 : 0x10000 + (b + 1) * 0x4000]
             for b in range(bank_count)
         }
+        op_fixed = [(0x0000, op_rom[0x0000:0x8000])] if op_rom is not None else None
+        op_banks = (
+            {
+                b: op_rom[0x10000 + b * 0x4000 : 0x10000 + (b + 1) * 0x4000]
+                for b in range(bank_count)
+            }
+            if op_rom is not None
+            else None
+        )
         return Z80RomImage(
             fixed_regions=[(0x0000, main_rom[0x0000:0x8000])],
             bank_start=spec.bank_start,
             bank_end=spec.bank_end,
             banks=banks,
+            op_fixed_regions=op_fixed,
+            op_banks=op_banks,
         )
     if spec.bank_layout == "fixed48k_banks2k":
         bank_count = max(0, (len(main_rom) - 0x10000) // 0x0800)
@@ -192,11 +203,22 @@ def build_z80_rom_image(spec: GameSpec, main_rom: bytes) -> Z80RomImage:
             b: main_rom[0x10000 + b * 0x0800 : 0x10000 + (b + 1) * 0x0800]
             for b in range(bank_count)
         }
+        op_fixed = [(0x0000, op_rom[0x0000:0xC000])] if op_rom is not None else None
+        op_banks = (
+            {
+                b: op_rom[0x10000 + b * 0x0800 : 0x10000 + (b + 1) * 0x0800]
+                for b in range(bank_count)
+            }
+            if op_rom is not None
+            else None
+        )
         return Z80RomImage(
             fixed_regions=[(0x0000, main_rom[0x0000:0xC000])],
             bank_start=spec.bank_start,
             bank_end=spec.bank_end,
             banks=banks,
+            op_fixed_regions=op_fixed,
+            op_banks=op_banks,
         )
     raise ValueError(f"Unsupported Z80 bank_layout: {spec.bank_layout!r}")
 
@@ -661,7 +683,7 @@ def ensure_generated_c(
         return True, added_count
 
     if spec.cpu == "z80" and spec.bank_layout:
-        rom_img_z = build_z80_rom_image(spec, main_rom)
+        rom_img_z = build_z80_rom_image(spec, main_rom, op_rom=main_opcodes)
         added_count, added_addrs = merge_missing_into_extra_24_z80(
             missing_path, extra_path, rom_img_z, clear_missing=True
         )
@@ -675,7 +697,8 @@ def ensure_generated_c(
         gen_c = out_dir / "z80_gen.c"
         extra_stamp = obj_dir / "extra_used.sha1"
         extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-        stamp_val = f"z80-sharded-v2|{extra_hash}"
+        op_tag = hashlib.sha1(main_opcodes).hexdigest()[:12] if main_opcodes is not None else "plain"
+        stamp_val = f"z80-sharded-v3|{op_tag}|{extra_hash}"
 
         need_gen = (
             force_harvest
@@ -705,7 +728,7 @@ def ensure_generated_c(
                 save_extra_entries_24_z80(extra_path, existing_map)
                 added_count += len(new_map)
                 extra_hash = sha1_file(extra_path) if extra_path.exists() else ""
-                stamp_val = f"z80-sharded-v2|{extra_hash}"
+                stamp_val = f"z80-sharded-v3|{op_tag}|{extra_hash}"
                 print(
                     f"[HARVEST] ({spec.id}) +{len(new_map)} static jump-table entry/entries -> '{extra_path}'"
                 )

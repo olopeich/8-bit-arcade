@@ -18,6 +18,8 @@ from .s2650_analyze import analyze_s2650
 from .s2650_dec import AMSK as S2650_AMSK, PAGE as S2650_PAGE, PMSK as S2650_PMSK, decode_s2650
 from .z80_banked_analyze import (
     Z80RomImage,
+    _detect_bank_helpers,
+    _is_bank_write_instr,
     analyze_z80_banked,
     fmt_key as fmt_z80_key,
     make_key as make_z80_key,
@@ -1632,13 +1634,14 @@ def harvest_z80_banked_entries(
         if cur < 0x0040 or not rom_img.is_rom_key(key):
             return False
         view = rom_img.view_for_bank(bank)
+        op_view = rom_img.op_view_for_bank(bank)
         cur_in_bank = rom_img.is_banked_addr(cur)
         for _ in range(32):
             if not rom_img.is_rom_addr(cur, bank):
                 return False
             if rom_img.is_banked_addr(cur) != cur_in_bank:
                 return True
-            ins = decode_z80(view, cur)
+            ins = decode_z80(view, cur, op_mem=op_view)
             if ins.flow == "illegal" or ins.size == 0:
                 return False
             if any(
@@ -1668,7 +1671,10 @@ def harvest_z80_banked_entries(
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
-                ok = False
+                # Cross-bank tail calls/jumps from fixed ROM into the switchable ROM
+                # bank window are valid even when the active bank isn't statically known.
+                if any(not rom_img.is_banked_addr(tgt) for _, tgt, _ in r.external_targets):
+                    ok = False
             clean_cache[ck] = ok
         return clean_cache[ck]
 
@@ -1837,6 +1843,23 @@ def harvest_z80_banked_entries(
                     cur_bank,
                     cur_bank,
                     f"auto RST 0x{ins.target:02X} table at {fmt_z80_key(make_z80_key(tbl, cur_bank, rom_img.bank_start, rom_img.bank_end))}",
+                    max_ent=max_ent,
+                    disallow_ext=True,
+                    allow_null_slots=True,
+                )
+
+            elif ins.flow == "call" and ins.target in nr_calls:
+                tbl = (ins.pc + ins.size) & 0xFFFF
+                max_ent = 96
+                for pi in blk[max(0, idx - 8):idx]:
+                    bnd = _z80_bound_imm(pi)
+                    if bnd is not None:
+                        max_ent = min(max_ent, bnd)
+                scan_table(
+                    tbl,
+                    cur_bank,
+                    cur_bank,
+                    f"auto CALL 0x{ins.target:04X} table at {fmt_z80_key(make_z80_key(tbl, cur_bank, rom_img.bank_start, rom_img.bank_end))}",
                     max_ent=max_ent,
                     disallow_ext=True,
                 )
@@ -2381,6 +2404,419 @@ def harvest_z80_banked_entries(
                     ):
                         sq.append((sb, nxt))
 
+        # 9) 3-byte `[bank, lo, hi]` cross-bank `JP (HL)` dispatch tables
+        for src_key, _ in res.indirect_sites:
+            ins = res.instructions.get(src_key)
+            if ins is None or ins.op != "JP_IND" or ins.args != (("rr", "HL"),):
+                continue
+            cur_bank, _ = split_z80_key(src_key)
+            win30 = lin_prev(src_key, 30)
+            if len(win30) < 6:
+                continue
+            bank_wr_idx = -1
+            for wi, pi in enumerate(win30):
+                if _is_bank_write_instr(pi, bank_write_port, bank_write_addr):
+                    bank_wr_idx = wi
+            if bank_wr_idx < 0:
+                continue
+            tbl3: Optional[int] = None
+            has_x3 = False
+            for wi, pi in enumerate(win30[:bank_wr_idx]):
+                v = _z80_ld16_imm(pi, "HL")
+                if v is not None and rom_img.is_rom_addr(v, cur_bank):
+                    tbl3 = v
+                if pi.mnemonic == "ADD A,A" and wi + 1 < bank_wr_idx:
+                    nxt_m = win30[wi + 1].mnemonic
+                    if nxt_m.startswith("ADD A,"):
+                        has_x3 = True
+            post_mnems = [p.mnemonic for p in win30[bank_wr_idx + 1:]]
+            has_ptr_fetch = (
+                "INC HL" in post_mnems
+                and "LD A,(HL)" in post_mnems
+                and "LD H,(HL)" in post_mnems
+                and "LD L,A" in post_mnems
+            )
+            if tbl3 is None or not (has_x3 or has_ptr_fetch):
+                continue
+            if not rom_img.is_rom_addr(tbl3, cur_bank):
+                continue
+            tbl_in_bank = rom_img.is_banked_addr(tbl3)
+            for i in range(64):
+                ea = (tbl3 + i * 3) & 0xFFFF
+                ea1 = (ea + 1) & 0xFFFF
+                ea2 = (ea + 2) & 0xFFFF
+                if (
+                    rom_img.is_banked_addr(ea) != tbl_in_bank
+                    or rom_img.is_banked_addr(ea1) != tbl_in_bank
+                    or rom_img.is_banked_addr(ea2) != tbl_in_bank
+                ):
+                    break
+                if (
+                    not rom_img.is_rom_addr(ea, cur_bank)
+                    or not rom_img.is_rom_addr(ea1, cur_bank)
+                    or not rom_img.is_rom_addr(ea2, cur_bank)
+                ):
+                    break
+                if (
+                    make_z80_key(ea, cur_bank, rom_img.bank_start, rom_img.bank_end) in code_keys
+                    or make_z80_key(ea1, cur_bank, rom_img.bank_start, rom_img.bank_end) in code_keys
+                    or make_z80_key(ea2, cur_bank, rom_img.bank_start, rom_img.bank_end) in code_keys
+                ):
+                    break
+                raw_bank = rom_img.read8(ea, cur_bank)
+                tgt_pc = rom_img.read16_le(ea1, cur_bank)
+                tgt_bank = (raw_bank >> bank_shift) & bank_mask
+                if tgt_pc < 0x0040:
+                    break
+                if rom_img.is_banked_addr(tgt_pc):
+                    if tgt_bank not in rom_img.banks:
+                        break
+                    tkey = make_z80_key(tgt_pc, tgt_bank, rom_img.bank_start, rom_img.bank_end)
+                else:
+                    tkey = tgt_pc
+                if not rom_img.is_rom_key(tkey):
+                    break
+                if tkey in code_keys and tkey not in res.instructions:
+                    break
+                if not quick_clean(tkey) or not full_clean(tkey, disallow_ext=True):
+                    break
+                if tkey not in all_entries:
+                    all_entries[tkey] = f"auto 3B bank:ptr table 0x{tbl3:04X} via {fmt_z80_key(src_key)}"
+                    discovered[tkey] = all_entries[tkey]
+                    added_round += 1
+
+        # 10) Dynamic-bank `RST` inline tables (e.g. `LD A,(IX+d); CALL bank_helper; LD A,(IX+e); RST 0x18`)
+        bank_helpers_h = _detect_bank_helpers(res, bank_write_port, bank_write_addr)
+        if rom_img.banks and (bank_write_port is not None or bank_write_addr is not None or bank_helpers_h):
+            def _is_dyn_rst_entry(b_cand: int, addr_cand: int) -> int:
+                vb = rom_img.view_for_bank(b_cand)
+                ovb = rom_img.op_view_for_bank(b_cand)
+                i0 = decode_z80(vb, addr_cand, op_mem=ovb)
+                if i0.size == 0 or i0.flow == "illegal":
+                    return 0
+                i1 = decode_z80(vb, (addr_cand + i0.size) & 0xFFFF, op_mem=ovb)
+                if i1.size == 0 or i1.flow == "illegal":
+                    return 0
+                def _is_ix_ld_a(ins_x: Z80Instr) -> bool:
+                    return (
+                        ins_x.op == "LD8"
+                        and len(ins_x.args) == 2
+                        and ins_x.args[0] == ("r", "A")
+                        and ins_x.args[1][0] == "ind_d"
+                        and ins_x.args[1][1] in ("IX", "IY")
+                    )
+                if _is_ix_ld_a(i0) and i1.flow == "rst" and i1.target in nr_rst:
+                    return 2
+                if i0.flow in ("call", "jump") and i0.target is not None and rom_img.is_banked_addr(i0.target):
+                    if rom_img.is_rom_addr(i0.target, b_cand):
+                        t0 = decode_z80(vb, i0.target, op_mem=ovb)
+                        if t0.size > 0 and t0.flow != "illegal":
+                            t1 = decode_z80(vb, (i0.target + t0.size) & 0xFFFF, op_mem=ovb)
+                            if _is_ix_ld_a(t0) and t1.flow == "rst" and t1.target in nr_rst:
+                                return 2
+                if _is_ix_ld_a(i0) and i1.op in ("OR", "CP"):
+                    return 1
+                return 0
+
+            for src_key, _ in res.indirect_sites:
+                ins = res.instructions.get(src_key)
+                if ins is None or ins.flow != "rst" or ins.target not in nr_rst:
+                    continue
+                cur_bank, cur_pc = split_z80_key(src_key)
+                if cur_bank != 0 or rom_img.is_banked_addr(cur_pc):
+                    continue
+                win8 = lin_prev(src_key, 8)
+                has_dyn_switch = False
+                for wi, pi in enumerate(win8):
+                    is_sw = _is_bank_write_instr(pi, bank_write_port, bank_write_addr) or (
+                        pi.flow == "call" and pi.target is not None and pi.target in bank_helpers_h
+                    )
+                    if is_sw and wi > 0:
+                        prev_i = win8[wi - 1]
+                        if (
+                            prev_i.op == "LD8"
+                            and len(prev_i.args) == 2
+                            and prev_i.args[0] == ("r", "A")
+                            and prev_i.args[1][0] in ("ind_d", "ind_rr")
+                        ):
+                            has_dyn_switch = True
+                            break
+                if not has_dyn_switch:
+                    continue
+                tbl = (ins.pc + ins.size) & 0xFFFF
+                for i in range(48):
+                    ea = (tbl + i * 2) & 0xFFFF
+                    ea1 = (ea + 1) & 0xFFFF
+                    if rom_img.is_banked_addr(ea) or rom_img.is_banked_addr(ea1):
+                        break
+                    if not rom_img.is_rom_addr(ea, 0) or not rom_img.is_rom_addr(ea1, 0):
+                        break
+                    if ea in code_keys or ea1 in code_keys:
+                        break
+                    val = rom_img.read16_le(ea, 0)
+                    if val < 0x0040 or val >= 0xC000:
+                        break
+                    chosen: Optional[int] = None
+                    if not rom_img.is_banked_addr(val):
+                        if (
+                            rom_img.is_rom_key(val)
+                            and not (val in code_keys and val not in res.instructions)
+                            and quick_clean(val)
+                            and full_clean(val, disallow_ext=True)
+                        ):
+                            chosen = val
+                    else:
+                        tier2: List[int] = []
+                        tier1: List[int] = []
+                        clean_b: List[int] = []
+                        for b_cand in sorted(rom_img.banks):
+                            tk = make_z80_key(val, b_cand, rom_img.bank_start, rom_img.bank_end)
+                            if (
+                                not rom_img.is_rom_key(tk)
+                                or (tk in code_keys and tk not in res.instructions)
+                                or not quick_clean(tk)
+                                or not full_clean(tk, disallow_ext=True)
+                            ):
+                                continue
+                            clean_b.append(tk)
+                            sc = _is_dyn_rst_entry(b_cand, val)
+                            if sc == 2:
+                                tier2.append(tk)
+                            elif sc == 1:
+                                tier1.append(tk)
+                        if len(tier2) == 1:
+                            chosen = tier2[0]
+                        elif not tier2 and len(tier1) == 1:
+                            chosen = tier1[0]
+                        elif not tier2 and not tier1 and len(clean_b) == 1:
+                            chosen = clean_b[0]
+                    if chosen is not None and chosen not in all_entries:
+                        all_entries[chosen] = f"auto dyn-bank RST 0x{ins.target:02X} table at 0x{tbl:04X}"
+                        discovered[chosen] = all_entries[chosen]
+                        added_round += 1
+
+        # 11) Double-indirect `(IX+d..d+1)+1` 5-byte animation descriptor walker
+        anim_ix_offsets: Set[int] = set()
+        for src_key, _ in res.indirect_sites:
+            ins = res.instructions.get(src_key)
+            if ins is None or ins.op != "JP_IND" or ins.args != (("rr", "HL"),):
+                continue
+            win14 = lin_prev(src_key, 14)
+            mnems14 = [p.mnemonic for p in win14]
+            # Check ordered subsequence: INC HL, LD E,(HL), INC HL, LD D,(HL), EX DE,HL
+            seq_need = ("INC HL", "LD E,(HL)", "INC HL", "LD D,(HL)", "EX DE,HL")
+            pos_m = 0
+            for target_m in seq_need:
+                try:
+                    pos_m = mnems14.index(target_m, pos_m) + 1
+                except ValueError:
+                    pos_m = -1
+                    break
+            if pos_m < 0:
+                continue
+            for wi in range(len(win14) - 1):
+                a_i, b_i = win14[wi], win14[wi + 1]
+                if (
+                    a_i.op == "LD8" and b_i.op == "LD8"
+                    and len(a_i.args) == 2 and len(b_i.args) == 2
+                    and a_i.args[0] == ("r", "L") and b_i.args[0] == ("r", "H")
+                    and a_i.args[1][0] == "ind_d" and b_i.args[1][0] == "ind_d"
+                    and a_i.args[1][1] == "IX" and b_i.args[1][1] == "IX"
+                    and int(b_i.args[1][2]) == int(a_i.args[1][2]) + 1
+                ):
+                    anim_ix_offsets.add(int(a_i.args[1][2]))
+
+        if anim_ix_offsets:
+            for d_off in sorted(anim_ix_offsets):
+                # Identify blocks storing `(IX+d_off),L ; (IX+d_off+1),H`
+                store_blocks: Set[int] = set()
+                for sk, blk in res.blocks:
+                    for wi in range(len(blk) - 1):
+                        if (
+                            blk[wi].mnemonic == f"LD (IX+{d_off}),L"
+                            and blk[wi + 1].mnemonic == f"LD (IX+{d_off + 1}),H"
+                        ):
+                            store_blocks.add(sk)
+                            break
+                # Identify word-table loader helpers (RST 0x30 / ADD16+deref -> EX DE,HL -> store_blocks)
+                anim_helpers: Set[int] = set()
+                for sk, blk in res.blocks:
+                    cb, spc = split_z80_key(sk)
+                    if cb != 0 or rom_img.is_banked_addr(spc) or not blk:
+                        continue
+                    # Follow up to 4 contiguous blocks / fallthrough after RST 0x30 or ADD16
+                    seq_ins: List[Z80Instr] = list(blk)
+                    cur_k = sk
+                    cur_blk = blk
+                    for _ in range(3):
+                        last_i = cur_blk[-1]
+                        if last_i.flow in ("rst", "fallthrough", "cond_jump", "cond_ret", "call", "cond_call"):
+                            nxt_k = make_z80_key((last_i.pc + last_i.size) & 0xFFFF, cb, rom_img.bank_start, rom_img.bank_end)
+                            nxt_b = blk_map.get(nxt_k)
+                            if nxt_b:
+                                seq_ins.extend(nxt_b)
+                                cur_k = nxt_k
+                                cur_blk = nxt_b
+                                continue
+                        elif last_i.flow == "jump" and last_i.target is not None:
+                            tk = resolve_ptr(last_i.target, cb)
+                            if tk is not None and tk in blk_map and tk != cur_k:
+                                nxt_b = blk_map[tk]
+                                seq_ins.extend(nxt_b)
+                                cur_k = tk
+                                cur_blk = nxt_b
+                                continue
+                        break
+                    if len(seq_ins) > 12:
+                        seq_ins = seq_ins[:12]
+                    has_lookup = any(
+                        (i.flow == "rst" and i.target == 0x30) or i.op == "ADD16"
+                        for i in seq_ins
+                    )
+                    has_ex = any(i.mnemonic == "EX DE,HL" for i in seq_ins)
+                    if not (has_lookup and has_ex):
+                        continue
+                    seq_mnems = [i.mnemonic for i in seq_ins]
+                    has_store = any(
+                        seq_mnems[wi] == f"LD (IX+{d_off}),L"
+                        and seq_mnems[wi + 1] == f"LD (IX+{d_off + 1}),H"
+                        for wi in range(len(seq_mnems) - 1)
+                    )
+                    if has_store:
+                        anim_helpers.add(spc)
+
+                anim_seeds: Set[Tuple[int, int]] = set()
+                for sk, blk in res.blocks:
+                    cb, _ = split_z80_key(sk)
+                    for wi, pi in enumerate(blk):
+                        # (1) Direct `LD HL, imm16` before `LD (IX+d),L; LD (IX+d+1),H`
+                        if (
+                            wi + 1 < len(blk)
+                            and pi.mnemonic == f"LD (IX+{d_off}),L"
+                            and blk[wi + 1].mnemonic == f"LD (IX+{d_off + 1}),H"
+                        ):
+                            pk = make_z80_key(pi.pc, cb, rom_img.bank_start, rom_img.bank_end)
+                            for prev in reversed(lin_prev(pk, 6)):
+                                v = _z80_ld16_imm(prev, "HL")
+                                if v is not None and rom_img.is_rom_addr(v, cb):
+                                    anim_seeds.add((cb, v))
+                                    break
+                        # (2) `LD HL, tbl` before `CALL/JP anim_helper`
+                        if (
+                            anim_helpers
+                            and pi.flow in ("call", "cond_call", "jump", "cond_jump")
+                            and pi.target in anim_helpers
+                        ):
+                            pk = make_z80_key(pi.pc, cb, rom_img.bank_start, rom_img.bank_end)
+                            tbl_hl: Optional[int] = None
+                            for prev in reversed(lin_prev(pk, 6)):
+                                v = _z80_ld16_imm(prev, "HL")
+                                if v is not None:
+                                    tbl_hl = v
+                                    break
+                            if tbl_hl is not None and rom_img.is_rom_addr(tbl_hl, cb):
+                                t_in_b = rom_img.is_banked_addr(tbl_hl)
+                                for ti in range(64):
+                                    ea = (tbl_hl + ti * 2) & 0xFFFF
+                                    ea1 = (ea + 1) & 0xFFFF
+                                    if rom_img.is_banked_addr(ea) != t_in_b or rom_img.is_banked_addr(ea1) != t_in_b:
+                                        break
+                                    if not rom_img.is_rom_addr(ea, cb) or not rom_img.is_rom_addr(ea1, cb):
+                                        break
+                                    if (
+                                        make_z80_key(ea, cb, rom_img.bank_start, rom_img.bank_end) in code_keys
+                                        or make_z80_key(ea1, cb, rom_img.bank_start, rom_img.bank_end) in code_keys
+                                    ):
+                                        break
+                                    ap = rom_img.read16_le(ea, cb)
+                                    if not rom_img.is_rom_addr(ap, cb):
+                                        break
+                                    anim_seeds.add((cb, ap))
+                        # (3) `LD HL, tbl` before `EX DE,HL; LD E,(HL); INC HL; LD D,(HL); LD (IX+d),E; LD (IX+d+1),D`
+                        if (
+                            wi + 5 < len(blk)
+                            and pi.mnemonic == "EX DE,HL"
+                            and blk[wi + 1].mnemonic == "LD E,(HL)"
+                            and blk[wi + 2].mnemonic == "INC HL"
+                            and blk[wi + 3].mnemonic == "LD D,(HL)"
+                            and blk[wi + 4].mnemonic == f"LD (IX+{d_off}),E"
+                            and blk[wi + 5].mnemonic == f"LD (IX+{d_off + 1}),D"
+                        ):
+                            pk = make_z80_key(pi.pc, cb, rom_img.bank_start, rom_img.bank_end)
+                            for prev in reversed(lin_prev(pk, 8)):
+                                v = _z80_ld16_imm(prev, "HL")
+                                if v is not None and rom_img.is_rom_addr(v, cb):
+                                    t_in_b = rom_img.is_banked_addr(v)
+                                    for ti in range(64):
+                                        ea = (v + ti * 2) & 0xFFFF
+                                        ea1 = (ea + 1) & 0xFFFF
+                                        if rom_img.is_banked_addr(ea) != t_in_b or rom_img.is_banked_addr(ea1) != t_in_b:
+                                            break
+                                        if not rom_img.is_rom_addr(ea, cb) or not rom_img.is_rom_addr(ea1, cb):
+                                            break
+                                        if (
+                                            make_z80_key(ea, cb, rom_img.bank_start, rom_img.bank_end) in code_keys
+                                            or make_z80_key(ea1, cb, rom_img.bank_start, rom_img.bank_end) in code_keys
+                                        ):
+                                            break
+                                        ap = rom_img.read16_le(ea, cb)
+                                        if not rom_img.is_rom_addr(ap, cb):
+                                            break
+                                        anim_seeds.add((cb, ap))
+                                    break
+
+                vis_anim: Set[Tuple[int, int]] = set()
+                aq: deque[Tuple[int, int]] = deque(anim_seeds)
+                while aq:
+                    ab, ap = aq.popleft()
+                    if (ab, ap) in vis_anim:
+                        continue
+                    ap_in_b = rom_img.is_banked_addr(ap)
+                    ok_span = True
+                    for off in range(5):
+                        addr_o = (ap + off) & 0xFFFF
+                        if (
+                            rom_img.is_banked_addr(addr_o) != ap_in_b
+                            or not rom_img.is_rom_addr(addr_o, ab)
+                            or make_z80_key(addr_o, ab, rom_img.bank_start, rom_img.bank_end) in code_keys
+                        ):
+                            ok_span = False
+                            break
+                    if not ok_span:
+                        continue
+                    vis_anim.add((ab, ap))
+                    dur_flags = rom_img.read8(ap, ab)
+                    fn = rom_img.read16_le((ap + 1) & 0xFFFF, ab)
+                    tkey = resolve_ptr(fn, ab)
+                    if (
+                        tkey is None
+                        or (tkey in code_keys and tkey not in res.instructions)
+                        or not quick_clean(tkey)
+                        or not full_clean(tkey, disallow_ext=True)
+                    ):
+                        continue
+                    if tkey not in all_entries:
+                        all_entries[tkey] = f"auto IX+{d_off} anim draw ptr via 0x{ap:04X}"
+                        discovered[tkey] = all_entries[tkey]
+                        added_round += 1
+                    if dur_flags & 0x80:
+                        np_ea = (ap + 5) & 0xFFFF
+                        np_ea1 = (ap + 6) & 0xFFFF
+                        if (
+                            rom_img.is_banked_addr(np_ea) == ap_in_b
+                            and rom_img.is_banked_addr(np_ea1) == ap_in_b
+                            and rom_img.is_rom_addr(np_ea, ab)
+                            and rom_img.is_rom_addr(np_ea1, ab)
+                        ):
+                            nxt_p = rom_img.read16_le(np_ea, ab)
+                            if rom_img.is_rom_addr(nxt_p, ab) and (ab, nxt_p) not in vis_anim:
+                                aq.append((ab, nxt_p))
+                    else:
+                        nxt_p = (ap + 5) & 0xFFFF
+                        if rom_img.is_banked_addr(nxt_p) == ap_in_b and rom_img.is_rom_addr(nxt_p, ab):
+                            if (ab, nxt_p) not in vis_anim:
+                                aq.append((ab, nxt_p))
+
         if added_round == 0:
             break
 
@@ -2505,7 +2941,10 @@ def harvest_m6502_entries(
             )
             ok = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
             if ok and disallow_ext and r.external_targets:
-                ok = False
+                # Cross-bank tail calls/jumps from fixed ROM into the switchable ROM
+                # bank window are valid even when the active bank isn't statically known.
+                if any(not rom_img.is_banked_addr(tgt) for _, tgt, _ in r.external_targets):
+                    ok = False
             clean_cache[ck] = ok
         return clean_cache[ck]
 

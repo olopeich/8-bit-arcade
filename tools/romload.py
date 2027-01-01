@@ -331,6 +331,66 @@ def _decrypt_popeye_tpp2(raw: bytes) -> bytes:
     return bytes(out)
 
 
+def _kabuki_bitswap1(src: int, key: int, select: int) -> int:
+    if select & (1 << ((key >> 0) & 7)):
+        src = (src & 0xFC) | ((src & 0x01) << 1) | ((src & 0x02) >> 1)
+    if select & (1 << ((key >> 4) & 7)):
+        src = (src & 0xF3) | ((src & 0x04) << 1) | ((src & 0x08) >> 1)
+    if select & (1 << ((key >> 8) & 7)):
+        src = (src & 0xCF) | ((src & 0x10) << 1) | ((src & 0x20) >> 1)
+    if select & (1 << ((key >> 12) & 7)):
+        src = (src & 0x3F) | ((src & 0x40) << 1) | ((src & 0x80) >> 1)
+    return src
+
+
+def _kabuki_bitswap2(src: int, key: int, select: int) -> int:
+    if select & (1 << ((key >> 12) & 7)):
+        src = (src & 0xFC) | ((src & 0x01) << 1) | ((src & 0x02) >> 1)
+    if select & (1 << ((key >> 8) & 7)):
+        src = (src & 0xF3) | ((src & 0x04) << 1) | ((src & 0x08) >> 1)
+    if select & (1 << ((key >> 4) & 7)):
+        src = (src & 0xCF) | ((src & 0x10) << 1) | ((src & 0x20) >> 1)
+    if select & (1 << ((key >> 0) & 7)):
+        src = (src & 0x3F) | ((src & 0x40) << 1) | ((src & 0x80) >> 1)
+    return src
+
+
+def _kabuki_bytedecode(src: int, swap_key1: int, swap_key2: int, xor_key: int, select: int) -> int:
+    src = _kabuki_bitswap1(src, swap_key1 & 0xFFFF, select & 0xFF)
+    src = ((src & 0x7F) << 1) | ((src & 0x80) >> 7)
+    src = _kabuki_bitswap2(src, (swap_key1 >> 16) & 0xFFFF, select & 0xFF)
+    src ^= xor_key
+    src = ((src & 0x7F) << 1) | ((src & 0x80) >> 7)
+    src = _kabuki_bitswap2(src, swap_key2 & 0xFFFF, (select >> 8) & 0xFF)
+    src = ((src & 0x7F) << 1) | ((src & 0x80) >> 7)
+    src = _kabuki_bitswap1(src, (swap_key2 >> 16) & 0xFFFF, (select >> 8) & 0xFF)
+    return src
+
+
+def _decrypt_kabuki_mitchell(
+    raw: bytes, swap_key1: int, swap_key2: int, addr_key: int, xor_key: int
+) -> Tuple[bytes, bytes]:
+    """Decrypt Mitchell/Capcom Kabuki-encrypted Z80 ROM into (data_bytes, opcode_bytes)."""
+    data = bytearray(raw)
+    opcodes = bytearray(raw)
+
+    def decode_range(off: int, base_addr: int, length: int) -> None:
+        end = min(len(raw), off + length)
+        for a in range(end - off):
+            src = raw[off + a]
+            sel_op = (a + base_addr + addr_key) & 0xFFFF
+            sel_da = (((a + base_addr) ^ 0x1FC0) + addr_key + 1) & 0xFFFF
+            opcodes[off + a] = _kabuki_bytedecode(src, swap_key1, swap_key2, xor_key, sel_op)
+            data[off + a] = _kabuki_bytedecode(src, swap_key1, swap_key2, xor_key, sel_da)
+
+    decode_range(0x0000, 0x0000, 0x8000)
+    num_banks = max(0, (len(raw) - 0x10000) // 0x4000)
+    for b in range(num_banks):
+        decode_range(0x10000 + b * 0x4000, 0x8000, 0x4000)
+
+    return bytes(data), bytes(opcodes)
+
+
 def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
     """Load and optionally verify all ROM regions for the given GameSpec."""
     rom_path = Path(rom_dir)
@@ -369,6 +429,12 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
         regions["maincpu"] = _decrypt_mooncrst(regions["maincpu"])
     elif spec.decrypt == "popeye_tpp2" and "maincpu" in regions:
         regions["maincpu"] = _decrypt_popeye_tpp2(regions["maincpu"])
+    elif spec.decrypt == "kabuki_pang" and "maincpu" in regions:
+        dec_data, dec_ops = _decrypt_kabuki_mitchell(
+            regions["maincpu"], 0x01234567, 0x76543210, 0x6548, 0x24
+        )
+        regions["maincpu"] = dec_data
+        regions["maincpu_opcodes"] = dec_ops
 
     return regions
 

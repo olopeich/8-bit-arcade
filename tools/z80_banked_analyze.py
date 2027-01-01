@@ -134,6 +134,8 @@ class Z80RomImage:
         bank_start: int = 0,
         bank_end: int = 0,
         banks: Optional[Dict[int, bytes]] = None,
+        op_fixed_regions: Optional[List[Tuple[int, bytes]]] = None,
+        op_banks: Optional[Dict[int, bytes]] = None,
     ) -> None:
         self.fixed_regions = list(fixed_regions)
         self.bank_start = bank_start & 0xFFFF
@@ -160,8 +162,36 @@ class Z80RomImage:
                     buf[self.bank_start : self.bank_start + n] = bdata[:n]
                 self._bank_views[bidx] = bytes(buf)
 
+        self._has_op_views = (op_fixed_regions is not None) or (op_banks is not None)
+        self._op_fixed_view: Optional[bytes] = None
+        self._op_bank_views: Dict[int, bytes] = {}
+        if self._has_op_views:
+            op_fixed_buf = bytearray(self._fixed_buf)
+            if op_fixed_regions:
+                for base, data in op_fixed_regions:
+                    end = min(0x10000, base + len(data))
+                    if base < end:
+                        n = end - base
+                        op_fixed_buf[base:end] = data[:n]
+            self._op_fixed_view = bytes(op_fixed_buf)
+            if self.bank_start < self.bank_end:
+                win_len = self.bank_end - self.bank_start
+                op_banks_map = op_banks if op_banks else {}
+                for bidx, bdata in self.banks.items():
+                    buf = bytearray(op_fixed_buf)
+                    src = op_banks_map.get(bidx, bdata)
+                    n = min(win_len, len(src))
+                    if n > 0:
+                        buf[self.bank_start : self.bank_start + n] = src[:n]
+                    self._op_bank_views[bidx] = bytes(buf)
+
     def view_for_bank(self, bank: int) -> bytes:
         return self._bank_views.get(bank, self._fixed_view)
+
+    def op_view_for_bank(self, bank: int) -> Optional[bytes]:
+        if not self._has_op_views:
+            return None
+        return self._op_bank_views.get(bank, self._op_fixed_view)
 
     def is_banked_addr(self, pc: int) -> bool:
         pc &= 0xFFFF
@@ -275,8 +305,10 @@ def _detect_bank_helpers(
             continue
         pc = start_pc
         saw_bank_write = False
+        a_holds_arg = True
+        saved_reg: Optional[str] = None
         ok = True
-        for _ in range(8):
+        for _ in range(24):
             ins = res.instructions.get(pc)
             if ins is None:
                 ok = False
@@ -286,11 +318,42 @@ def _detect_bank_helpers(
             if ins.flow != "fallthrough":
                 ok = False
                 break
-            if _is_bank_write_instr(ins, bank_write_port, bank_write_addr):
-                saw_bank_write = True
-            elif not saw_bank_write and _modifies_a(ins):
-                ok = False
-                break
+            if not saw_bank_write:
+                if (
+                    ins.op == "LD8"
+                    and len(ins.args) == 2
+                    and ins.args[0][0] == "r"
+                    and ins.args[1] == ("r", "A")
+                    and a_holds_arg
+                ):
+                    saved_reg = str(ins.args[0][1])
+                elif (
+                    ins.op == "LD8"
+                    and len(ins.args) == 2
+                    and ins.args[0] == ("r", "A")
+                    and saved_reg is not None
+                    and ins.args[1] == ("r", saved_reg)
+                ):
+                    a_holds_arg = True
+                elif _is_bank_write_instr(ins, bank_write_port, bank_write_addr):
+                    if not a_holds_arg:
+                        ok = False
+                        break
+                    saw_bank_write = True
+                elif _modifies_a(ins):
+                    if saved_reg is not None:
+                        a_holds_arg = False
+                    else:
+                        ok = False
+                        break
+                elif (
+                    saved_reg is not None
+                    and ins.op == "LD8"
+                    and len(ins.args) == 2
+                    and ins.args[0] == ("r", saved_reg)
+                    and ins.args[1] != ("r", "A")
+                ):
+                    saved_reg = None
             pc = (pc + ins.size) & 0xFFFF
         else:
             ok = False
@@ -306,19 +369,27 @@ def _detect_static_bank_z80(
     bank_write_port: Optional[int],
     bank_write_addr: Optional[int],
     bank_helpers: Set[int],
+    bank_start: int = 0,
+    bank_end: int = 0,
 ) -> Optional[int]:
     """Scan backwards in `recent_instrs` for a constant bank write before a banked target."""
     if bank_write_port is None and bank_write_addr is None and not bank_helpers:
         return None
 
     found_switch = False
-    for ins in reversed(recent_instrs[-16:]):
+    for ins in reversed(recent_instrs[-24:]):
         if not found_switch:
             if _is_bank_write_instr(ins, bank_write_port, bank_write_addr):
                 found_switch = True
                 continue
             if ins.flow == "call" and ins.target is not None and ins.target in bank_helpers:
                 found_switch = True
+                continue
+            if (
+                ins.flow in ("call", "cond_call")
+                and ins.target is not None
+                and bank_start <= ins.target < bank_end
+            ):
                 continue
             if ins.flow in ("cond_jump", "cond_ret"):
                 continue
@@ -396,7 +467,7 @@ def analyze_z80_banked(
 
     def record_cont_recent(next_key: int, hist: List[Instr]) -> None:
         if next_key not in cont_recent:
-            cont_recent[next_key] = list(hist[-16:])
+            cont_recent[next_key] = list(hist[-24:])
         else:
             cont_recent[next_key] = None
 
@@ -421,7 +492,10 @@ def analyze_z80_banked(
 
     def resolve_target_key(cur_bank: int, cur_pc: int, tgt_pc: int, recent: List[Instr]) -> Optional[int]:
         if rom_img.is_banked_addr(tgt_pc):
-            sb = _detect_static_bank_z80(recent[:-1], bank_write_port, bank_write_addr, bank_helpers)
+            sb = _detect_static_bank_z80(
+                recent[:-1], bank_write_port, bank_write_addr, bank_helpers,
+                rom_img.bank_start, rom_img.bank_end,
+            )
             if sb is not None:
                 sb = (sb >> bank_shift) & bank_mask
                 k = make_key(tgt_pc, sb, rom_img.bank_start, rom_img.bank_end)
@@ -441,6 +515,7 @@ def analyze_z80_banked(
 
             cur_bank, pc = split_key(start_key)
             view = rom_img.view_for_bank(cur_bank)
+            op_view = rom_img.op_view_for_bank(cur_bank)
             inherited = cont_recent.get(start_key)
             recent: List[Instr] = list(inherited) if inherited is not None else []
 
@@ -450,7 +525,7 @@ def analyze_z80_banked(
                     res.block_starts.add(cur_key)
                     break
 
-                ins = decode(view, pc)
+                ins = decode(view, pc, op_mem=op_view)
                 if ins.size == 0 or ins.flow == "illegal":
                     res.illegal_sites.append((cur_key, ins.mnemonic))
                     res.instructions[cur_key] = ins
@@ -488,7 +563,7 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-24:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     break
@@ -499,7 +574,7 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-24:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     if rom_img.is_rom_key(next_key):
@@ -513,14 +588,14 @@ def analyze_z80_banked(
                     if tkey is not None:
                         enqueue(tkey, is_block_start=True)
                     elif rom_img.is_banked_addr(ins.target):
-                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-16:], ins.mnemonic)
+                        pending_banked_sites[cur_key] = (cur_bank, pc, ins.target, recent[-24:], ins.mnemonic)
                     else:
                         add_external(cur_key, ins.target, ins.mnemonic)
                     if fl == "call" and ins.target in nr_calls:
                         add_indirect(cur_key, f"CALL 0x{ins.target:04X} (inline jump table)")
                         break
                     if rom_img.is_rom_key(next_key):
-                        if fl == "call":
+                        if fl in ("call", "cond_call"):
                             record_cont_recent(next_key, recent)
                         enqueue(next_key, is_block_start=True)
                     break

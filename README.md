@@ -2,9 +2,9 @@
 
 A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **50** games (with **13** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **51** games (with **12** more pending):
 
-### Supported Games (50)
+### Supported Games (51)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
@@ -40,6 +40,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Moon Cresta** | `mooncrst.zip` | Nichibutsu 1980, encrypted Z80 @ 3.072 MHz, 8 KB banked GFX (`gfxbank`), 17-bit LFSR starfield + discrete custom sound (`FS1-3`/`PITCH`/`HIT`/`FIRE`), `224×256` `ROT90`, **60.61 Hz**, 13 files |
 | **My Hero (US, not encrypted)** | `myhero.zip` | Coreland / Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Pac-Man** | `pacman.zip` | Midway / Namco 1980, Z80 @ 3.072 MHz (IM 2), Namco 3-voice WSG @ 96 kHz, `224×288` `ROT90`, **60.61 Hz**, 10 files |
+| **Pang** | `pang.zip` | World, Mitchell / Capcom 1989, Kabuki-encrypted banked Z80 @ 8.00 MHz, 93C46 EEPROM, YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz**, 9 files |
 | **Pengo** | `pengo.zip` | Japan, Sega `315-5010` encrypted Z80, rev C, *Popcorn* soundtrack, `224×288` `ROT90`, **60.61 Hz**, 14 files |
 | **Phoenix** | `phoenix.zip` | Amstar 1980, Intel 8085A/8080 @ 2.75 MHz, dual-tilemap video, Matsushita MN6221AA melody IC + discrete noise/tone oscillators, `208×256` `ROT90`, **61.04 Hz**, 14 files |
 | **Pitfall II (not encrypted)** | `pitfallu.zip` | Sega System 1 1985, unencrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 13 files |
@@ -59,13 +60,12 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (13)
+### Pending Games (12)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
 | **Frogger** | `frogger.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
 | **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family base); new video/driver |
-| **Pang** | `pang.zip` | Mitchell 1989, Z80 @ 8.00 MHz (Kabuki encrypted), YM2413 OPLL + OKI MSM6295 ADPCM, `384×240` `ROT0`, **57.42 Hz** | Existing Z80 & MSM6295; missing **Kabuki decryption** + **YM2413 OPLL** core + video |
 | **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 & POKEY (`atetris`); missing trackball/video |
 | **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** | Existing MC6809 & SN76489A; missing **Konami-1 decrypt** + **VLM5030** speech + video |
 | **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** | Existing Z80 & RP2A03 (`suprmrio`); missing **VLM5030** speech + dual-screen host/video |

@@ -4027,7 +4027,77 @@ BUBLBOBL_SPEC = GameSpec(
 
 GAMES[BUBLBOBL_SPEC.id] = BUBLBOBL_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC, LDRUN_SPEC, POPEYE_SPEC, VIGILANT_SPEC, AMIDAR_SPEC, BUBLBOBL_SPEC]
+# Pang (World, Mitchell / Capcom 1989) — MAME ROM_START( pang )
+PANG_SPEC = GameSpec(
+    id="pang",
+    title="Pang (World)",
+    zip_name="pang.zip",
+    rom_dir="rom/pang",
+    extra_entries="games/pang/extra_entries.txt",
+    missing_file="faltantes_pang.txt",
+    state_file="resume_pang.bin",
+    exe_name="games/pang.exe",
+    cfg_path="games/pang/pang.cfg",
+    display_name="Pang",
+    set_name="pang",
+    year=1989,
+    manufacturer="Mitchell",
+    hardware="Kabuki Z80 @ 8 MHz + YM2413 + OKI MSM6295",
+    directions=4,
+    num_buttons=1,
+    btn1_label="Shoot",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="kabuki_pang",
+    bank_start=0x8000,
+    bank_end=0xC000,
+    bank_write_port=0x02,
+    bank_layout="fixed32k_banks16k",
+    bank_mask=0x0F,
+    noreturn_rst=frozenset({0x0018}),
+    noreturn_calls=frozenset({0x781C}),
+    initial_seeds=(0x0000, 0x0038, 0x008000),
+    region_sizes={
+        "maincpu": 0x30000,   # 32 KB fixed (0x0000..0x7FFF) + 8x16 KB banks (0x10000..0x2FFFF)
+        "chars":   0x100000,  # 32,768 8x8 4bpp tiles (gaps erased to 0xFF)
+        "sprites": 0x040000,  # 2,048 16x16 4bpp sprites
+        "oki":     0x020000,  # 128 KB OKI MSM6295 ADPCM ROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("pwe_06.11h", 0x00000, 0x08000, 0x68BE52CD, "67b9ac15f4cbd3959c417f979beae36ae17334c1"),
+            RomEntry("pwe_07.13h", 0x10000, 0x20000, 0x4A2E70F6, "039db1b51374e5637b5c2ba8e18ccd08816613a7"),
+        ],
+        "chars": [
+            RomEntry("pwe_02.1e", 0x000000, 0x20000, 0x3A5883F5, "a8a33071e10f5992e80afdb782c334829f9ae27f"),
+            RomEntry("pw_03.2e",  0x020000, 0x20000, 0x79A8ED08, "c1e43889e29b80c7fe2c09b11eecde24450a1ff5"),
+            RomEntry("pwe_04.1g", 0x080000, 0x20000, 0x166A16AE, "7f907c78b7ac8c99e3d79761a6ae689c77e3a1f5"),
+            RomEntry("pw_05.2g",  0x0A0000, 0x20000, 0x2FB3DB6C, "328814d28569fec763975a8ae4c2767517a680af"),
+        ],
+        "sprites": [
+            RomEntry("pw_10.2k",  0x000000, 0x20000, 0xFDBA4F6E, "9a2412a97682bbd25b8942520a0c02616bd59353"),
+            RomEntry("pw_9.1k",   0x020000, 0x20000, 0x39F47A63, "05675ad45909a7d723acaf4d53b4e588d4e048b9"),
+        ],
+        "oki": [
+            RomEntry("pw_01.1d",  0x00000,  0x20000, 0xC52E5B8E, "933b954bfdd2d67e28b032ffabde192531249c1f"),
+        ],
+    },
+    c_units=[
+        ("games/pang/okim6295.c",    ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pang/ym2413.c",      ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pang/eeprom93c46.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/pang/audio.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pang/video.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/pang/hw.c",          ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/pang/game_pang.c",   ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/pang"],
+)
+
+GAMES[PANG_SPEC.id] = PANG_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC, LDRUN_SPEC, POPEYE_SPEC, VIGILANT_SPEC, AMIDAR_SPEC, BUBLBOBL_SPEC, PANG_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:
