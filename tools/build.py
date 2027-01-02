@@ -1122,7 +1122,8 @@ def ensure_sound_generated_c(
         gen_c = out_dir / "m6809_sound_gen.c"
         stamp = obj_dir / "sound_extra_used.sha1"
         ehash = sha1_file(snd_extra) if (snd_extra and snd_extra.exists()) else ""
-        snd_seeds = tuple(spec.sound_initial_seeds) if spec.sound_initial_seeds else None
+        raw_seeds = tuple(spec.sound_initial_seeds) if spec.sound_initial_seeds else ()
+        snd_seeds = tuple(s for s in raw_seeds if rom_img.is_rom_key(s)) or None
         seed_tag = ",".join(f"{s:04X}" for s in snd_seeds) if snd_seeds else "vec"
         stamp_val = f"sharded-v1|{snd_layout}|{seed_tag}|{ehash}"
         need_gen = (

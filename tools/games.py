@@ -4097,7 +4097,145 @@ PANG_SPEC = GameSpec(
 
 GAMES[PANG_SPEC.id] = PANG_SPEC
 
-GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC, LDRUN_SPEC, POPEYE_SPEC, VIGILANT_SPEC, AMIDAR_SPEC, BUBLBOBL_SPEC, PANG_SPEC]
+# Frogger (Konami 1981) — MAME ROM_START( frogger )
+FROGGER_SPEC = GameSpec(
+    id="frogger",
+    title="Frogger",
+    zip_name="frogger.zip",
+    rom_dir="rom/frogger",
+    extra_entries="games/frogger/extra_entries.txt",
+    missing_file="faltantes_frogger.txt",
+    state_file="resume_frogger.bin",
+    exe_name="games/frogger.exe",
+    cfg_path="games/frogger/frogger.cfg",
+    display_name="Frogger",
+    set_name="frogger",
+    year=1981,
+    manufacturer="Konami",
+    hardware="Dual Z80 + AY-3-8910A",
+    directions=4,
+    num_buttons=0,
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    decrypt="frogger_sound",
+    noreturn_rst=frozenset(),
+    initial_seeds=(0x0000, 0x0066),
+    sound_cpu="z80",
+    sound_extra_entries="games/frogger/sound_extra_entries.txt",
+    sound_missing_file="faltantes_frogger_snd.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x3000,  # 12 KB unencrypted Z80 program ROM
+        "audiocpu": 0x1800,  # 6 KB Z80 sound ROM (frogger.608 has D0<->D1 swapped)
+        "gfx1":     0x1000,  # 4 KB 2bpp chars + sprites (frogger.606 has D0<->D1 swapped)
+        "proms":    0x0020,  # 32 B color PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("frogger.26",  0x0000, 0x1000, 0x597696D6, "e7e021776cad00f095a1ebbef407b7c0a8f5d835"),
+            RomEntry("frogger.27",  0x1000, 0x1000, 0xB6E6FCC3, "5e8692f2b0c7f4b3642b3ee6670e1c3b20029cdc"),
+            RomEntry("frsm3.7",     0x2000, 0x1000, 0xACA22AE0, "5a99060ea2506a3ac7d61ca5876ce5cb3e493565"),
+        ],
+        "audiocpu": [
+            RomEntry("frogger.608", 0x0000, 0x0800, 0xE8AB0256, "f090afcfacf5f13cdfa0dfda8e3feb868c6ce8bc"),
+            RomEntry("frogger.609", 0x0800, 0x0800, 0x7380A48F, "75582a94b696062cbdb66a4c5cf0bc0bb94f81ee"),
+            RomEntry("frogger.610", 0x1000, 0x0800, 0x31D7EB27, "2e1d34ae4da385fd7cac94707d25eeddf4604e1a"),
+        ],
+        "gfx1": [
+            RomEntry("frogger.607", 0x0000, 0x0800, 0x05F7D883, "78831fd287da18928651a8adb7e578d291493eff"),
+            RomEntry("frogger.606", 0x0800, 0x0800, 0xF524EE30, "dd768967add61467baa08d5929001f157d6cd911"),
+        ],
+        "proms": [
+            RomEntry("pr-91.6l",    0x0000, 0x0020, 0x413703BF, "66648b2b28d3dcbda5bdb2605d1977428939dd3c"),
+        ],
+    },
+    c_units=[
+        ("games/frogger/ay8910.c",       ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/frogger/audio.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/frogger/video.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/frogger/hw.c",           ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/frogger/game_frogger.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/frogger"],
+)
+
+GAMES[FROGGER_SPEC.id] = FROGGER_SPEC
+
+# Scramble (Konami 1981) — MAME ROM_START( scramble )
+SCRAMBLE_SPEC = GameSpec(
+    id="scramble",
+    title="Scramble",
+    zip_name="scramble.zip",
+    rom_dir="rom/scramble",
+    extra_entries="games/scramble/extra_entries.txt",
+    missing_file="faltantes_scramble.txt",
+    state_file="resume_scramble.bin",
+    exe_name="games/scramble.exe",
+    cfg_path="games/scramble/scramble.cfg",
+    display_name="Scramble",
+    set_name="scramble",
+    year=1981,
+    manufacturer="Konami",
+    hardware="Dual Z80 + 2x AY-3-8910A",
+    directions=8,
+    num_buttons=2,
+    btn1_label="Fire",
+    btn2_label="Bomb",
+    has_difficulty=False,
+    has_overclock=False,
+    cpu="z80",
+    noreturn_rst=frozenset({0x0028}),
+    initial_seeds=(0x0000, 0x0066),
+    sound_cpu="z80",
+    sound_extra_entries="games/scramble/sound_extra_entries.txt",
+    sound_missing_file="faltantes_scramble_snd.txt",
+    sound_noreturn_rst=frozenset(),
+    sound_initial_seeds=(0x0000, 0x0038),
+    region_sizes={
+        "maincpu":  0x4000,  # 16 KB unencrypted Z80 program ROM
+        "audiocpu": 0x1800,  # 6 KB unencrypted Z80 sound ROM
+        "gfx1":     0x1000,  # 4 KB 2bpp chars + sprites
+        "proms":    0x0020,  # 32 B color PROM
+    },
+    roms={
+        "maincpu": [
+            RomEntry("s1.2d", 0x0000, 0x0800, 0xEA35CCAA, "1dcb375987fe21e0483c27d485c405de53848d61"),
+            RomEntry("s2.2e", 0x0800, 0x0800, 0xE7BBA1B3, "240877576045fddcc9ff01d97dc78139454ac4f1"),
+            RomEntry("s3.2f", 0x1000, 0x0800, 0x12D7FC3E, "a84d191c7be8700f630a83ddad798be9e83b5d55"),
+            RomEntry("s4.2h", 0x1800, 0x0800, 0xB59360EB, "5d155808c19dcf2e14aa8e29c0ee41a6d3d3c43a"),
+            RomEntry("s5.2j", 0x2000, 0x0800, 0x4919A91C, "9cb5861c61e4783e5fbaa3869d51195f127b1129"),
+            RomEntry("s6.2l", 0x2800, 0x0800, 0x26A4547B, "67c0fa81729370631647b5d78bb5a61433facd7f"),
+            RomEntry("s7.2m", 0x3000, 0x0800, 0x0BB49470, "05a6fe3010c2136284ca76352dac147797c79778"),
+            RomEntry("s8.2p", 0x3800, 0x0800, 0x6A5740E5, "e3b09141cee26857d626412e9d1a0e759469b97a"),
+        ],
+        "audiocpu": [
+            RomEntry("ot1.5c", 0x0000, 0x0800, 0xBCD297F0, "8ed78487d76fd0a917ab7b258937a46e2cd9800c"),
+            RomEntry("ot2.5d", 0x0800, 0x0800, 0xDE7912DA, "8558b4eff5d7e63029b325edef9914feda5834c3"),
+            RomEntry("ot3.5e", 0x1000, 0x0800, 0xBA2FA933, "1f976d8595706730e29f93027e7ab4620075c078"),
+        ],
+        "gfx1": [
+            RomEntry("c2.5f", 0x0000, 0x0800, 0x4708845B, "a8b1ad19a95a9d35050a2ab7194cc96fc5afcdc9"),
+            RomEntry("c1.5h", 0x0800, 0x0800, 0x11FD2887, "69844e48bb4d372cac7ae83c953df573c7ecbb7f"),
+        ],
+        "proms": [
+            RomEntry("c01s.6e", 0x0000, 0x0020, 0x4E3CAEAB, "a25083c3e36d28afdefe4af6e6d4f3155e303625"),
+        ],
+    },
+    c_units=[
+        ("games/scramble/ay8910.c",        ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/scramble/audio.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/scramble/video.c",         ["-std=c11", "-O3", "-Wall", "-Wextra"]),
+        ("games/scramble/hw.c",            ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+        ("games/scramble/game_scramble.c", ["-std=c11", "-O2", "-Wall", "-Wextra"]),
+    ],
+    include_dirs=["common", "games/scramble"],
+)
+
+GAMES[SCRAMBLE_SPEC.id] = SCRAMBLE_SPEC
+
+GAME_ORDER: List[GameSpec] = [DKONG_SPEC, CKONG_SPEC, CKONGPT2_SPEC, DKONGJR_SPEC, PENGO_SPEC, GNG_SPEC, HUNCHBAK_SPEC, XSLEENA_SPEC, GBERET_SPEC, COMMANDO_SPEC, PSYCHIC5_SPEC, KUNGFUM_SPEC, BLKTIGER_SPEC, TROJAN_SPEC, DDRAGON_SPEC, DDRAGON2_SPEC, BAGMAN_SPEC, DORUNRUN_SPEC, IRONHORS_SPEC, MARIO_SPEC, MIKIE_SPEC, MYHERO_SPEC, RALLYX_SPEC, PHOENIX_SPEC, SHOOTOUT_SPEC, CONTRA_SPEC, SUPRMRIO_SPEC, WBOY_SPEC, SPLATTER_SPEC, PITFALLU_SPEC, CCLIMBER_SPEC, CHPLFTB_SPEC, BOMBJACK_SPEC, ATETRIS_SPEC, CRIMFGHT_SPEC, PACMAN_SPEC, HUNCHBKS_SPEC, RENEGADE_SPEC, GALAXIAN_SPEC, MOONCRST_SPEC, SIDEARMS_SPEC, SHAOLINS_SPEC, PANIC_SPEC, RYGAR_SPEC, GUNSMOKE_SPEC, LDRUN_SPEC, POPEYE_SPEC, VIGILANT_SPEC, AMIDAR_SPEC, BUBLBOBL_SPEC, PANG_SPEC, FROGGER_SPEC, SCRAMBLE_SPEC]
 
 
 def get_game_spec(game_id: str) -> GameSpec:

@@ -253,6 +253,7 @@ static void draw_sprites(SplatterVideo *v, int min_x, int max_x, int min_y, int 
         }
 
         const int is_shadow = (color == 0x7Fu);
+        const uint32_t pmask = ((0xFFu << (spr_pri + 1u)) & 0xFFu) | (1u << 31);
         const uint32_t base_spr_off = code * 512u;
         if (base_spr_off + 512u > SPLATTER_SPRITE_SIZE) {
             continue;
@@ -285,18 +286,25 @@ static void draw_sprites(SplatterVideo *v, int min_x, int max_x, int min_y, int 
                 }
 
                 int out_idx = fb_row + (px_scr - NS1_VIS_MIN_X);
-                /* MAME pri_mask = (0xFF << (spr_pri + 1)) & 0xFF => drawn if tile pri <= spr_pri */
-                if (v->pri_buf[out_idx] > spr_pri) {
-                    continue;
-                }
+                uint8_t pridata = v->pri_buf[out_idx];
 
                 if (is_shadow) {
-                    uint16_t cur = v->pen_buf[out_idx];
-                    if (cur >= 0x0800u && cur < 0x1000u) {
-                        v->pen_buf[out_idx] = (uint16_t)(cur + 0x0800u);
+                    /* MAME DRAWMODE_SHADOW: apply shadow once when bit 7 clear and priority passes;
+                     * set bit 7 without setting pri=31 so normal sprites can still draw properly. */
+                    if ((pridata & 0x80u) == 0u && (((1u << (pridata & 0x1Fu)) & pmask) == 0u)) {
+                        uint16_t cur = v->pen_buf[out_idx];
+                        if (cur >= 0x0800u && cur < 0x1000u) {
+                            v->pen_buf[out_idx] = (uint16_t)(cur + 0x0800u);
+                        }
+                        v->pri_buf[out_idx] = (uint8_t)(pridata | 0x80u);
                     }
                 } else {
-                    v->pen_buf[out_idx] = (uint16_t)(((uint16_t)color << 4) | pix4);
+                    /* MAME prio_transpen: pmask has bit 31 set, so an earlier (higher-offset / front)
+                     * sprite that wrote pri=31 blocks later (lower-offset / back) sprites. */
+                    if (((1u << (pridata & 0x1Fu)) & pmask) == 0u) {
+                        v->pen_buf[out_idx] = (uint16_t)(((uint16_t)color << 4) | pix4);
+                    }
+                    v->pri_buf[out_idx] = 31u;
                 }
             }
         }

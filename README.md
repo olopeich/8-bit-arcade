@@ -2,9 +2,9 @@
 
 A **Bring-Your-Own-ROM (BYOR)** static recompiler for classic **8-bit arcade CPUs** targeting native **Windows x64**.
 
-A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **51** games (with **12** more pending):
+A shared CPU-agnostic runtime and isolated per-game hardware drivers currently support **53** games (with **10** more pending):
 
-### Supported Games (51)
+### Supported Games (53)
 
 | Game | ROM Set | Hardware |
 | --- | --- | --- |
@@ -25,6 +25,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Donkey Kong Jr.** | `dkongjr.zip` | US set F-2, Nintendo TKG-04 hardware, 24 KB interleaved ROM, 512 tiles, **60.61 Hz**, 12 files |
 | **Double Dragon** | `ddragon.zip` | World set 1, Technos Japan 1987, banked HD6309E/MC6809 main + recompiled HD63701Y0 sub-CPU + MC6809 sound, YM2151 OPM + dual OKI MSM5205 ADPCM, `256×240` `ROT0`, **57.44 Hz**, 23 files |
 | **Double Dragon II: The Revenge** | `ddragon2.zip` | World, Technos Japan 1988, banked HD6309E/MC6809 main + recompiled Z80 sub-CPU + Z80 sound, YM2151 OPM + OKI MSM6295 4-channel ADPCM, `256×240` `ROT0`, **57.44 Hz**, 19 files |
+| **Frogger** | `frogger.zip` | Konami 1981 (*Scramble* family), Z80 @ 3.072 MHz + Z80 @ 1.79 MHz sound (`frogger.608` & `frogger.606` D0↔D1 swapped), 8255 PPI, column-scrolled tilemap + 8 sprites, AY-3-8910A PSG, `224×256` `ROT90`, **60.61 Hz**, 9 files |
 | **Galaxian** | `galaxian.zip` | Namco set 1, 1979, Z80 @ 3.072 MHz, 17-bit LFSR starfield + discrete custom sound (`FS1-3`/`PITCH`/`HIT`/`FIRE`), `224×256` `ROT90`, **60.61 Hz**, 8 files |
 | **Ghosts'n Goblins** | `gng.zip` | World? set 2, Capcom MC6809 main + Z80 sound, 5 ROM banks, dual YM2203 OPN, `256×224`, **59.64 Hz**, 17 files |
 | **Green Beret** | `gberet.zip` | Konami GX577, 1985, Z80 @ 3.072 MHz, K005849 video/IRQ controller, SN76489A PSG, `256×224`, **60.61 Hz**, 11 files |
@@ -49,6 +50,7 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Rally-X** | `rallyx.zip` | Namco 1980, Z80 @ 3.072 MHz, Namco 3-voice WSG + discrete `BANG` explosion circuit, `288×224` `ROT0`, **60.61 Hz**, 10 files |
 | **Renegade** | `renegade.zip` | US, Technos Japan / Taito 1986, MOS 6502 @ 1.50 MHz (data-banked) + MC6809 @ 1.50 MHz sound + MC68705P5 MCU, Yamaha YM3526 OPL + OKI MSM5205 ADPCM, `256×238` `ROT0`, **57.44 Hz**, 26 files |
 | **Rygar** | `rygar.zip` | US set 1, Tecmo 1986, banked Z80B @ 6.00 MHz + Z80A @ 4.00 MHz sound, YM3526 OPL + OKI MSM5205 ADPCM, `256×224` `ROT0`, **59.19 Hz**, 18 files |
+| **Scramble** | `scramble.zip` | Konami 1981 (*Scramble* family), Z80 @ 3.072 MHz + Z80 @ 1.79 MHz sound, 8255 PPI + PAL 6J protection, LFSR starfield + column-scrolled tilemap + 8 sprites + yellow shells, dual AY-3-8910A PSG, `224×256` `ROT90`, **60.61 Hz**, 14 files |
 | **Shao-lin's Road** | `shaolins.zip` | set 1, Konami GX477 1985, MC6809E @ 1.536 MHz, dual TI SN76489A PSG (`1.536`/`3.072 MHz`), `224×256` `ROT90`, **60.61 Hz**, 12 files |
 | **Shoot Out** | `shootout.zip` | US, Data East USA 1985 (`DE-0219`), banked DECO 222 (opcode-encrypted MOS 6502) @ 2.00 MHz + MOS 6502 sound @ 1.50 MHz, YM2203 OPN, `256×240` `ROT180`, **59.64 Hz**, 14 files |
 | **Space Panic** | `panic.zip` | version E, Universal 1980, Z80 @ 1.80 MHz (IM 0 `RST 0x08`/`0x10`), 1-bpp bitmap + `16×16`/`32×32` sprites, 1-bit DAC + 11 procedural discrete FX, `256×192` `ROT270`, **58.64 Hz**, 13 files |
@@ -60,12 +62,10 @@ A shared CPU-agnostic runtime and isolated per-game hardware drivers currently s
 | **Wonder Boy** | `wboy.zip` | set 1, Escape / Sega System 1 1986, `315-5177` encrypted Z80 @ 4.0 MHz + Z80 sound @ 4.0 MHz, dual TI SN76489A PSG, hardware sprite/mixer collisions, `256×224` `ROT0`, **60.10 Hz**, 15 files |
 | **Xain'd Sleena** | `xsleena.zip` | World, Technos Japan 1986, dual MC6809E main/sub + MC6809 sound + MC68705P5S MCU, dual YM2203 OPN, `256×240`, **57.44 Hz**, 30 files |
 
-### Pending Games (12)
+### Pending Games (10)
 
 | Game | ROM Set | Hardware | Reuse / Missing |
 | --- | --- | --- | --- |
-| **Frogger** | `frogger.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family); new video/driver |
-| **Scramble** | `scramble.zip` | Konami 1981, Z80 @ 3.07 MHz + Z80 @ 1.79 MHz sound, dual AY-3-8910A PSG, `768×224` `ROT90`, **60.61 Hz** | Existing dual Z80 & AY-3-8910A (*Scramble* family base); new video/driver |
 | **Centipede** | `centiped.zip` | Atari 1980, MOS 6502 @ 1.51 MHz, Atari POKEY, `256×240` `ROT270`, **60.00 Hz** | Existing MOS 6502 & POKEY (`atetris`); missing trackball/video |
 | **Jail Break** | `jailbrek.zip` | Konami 1986, Konami-1 (encrypted MC6809) @ 1.54 MHz, SN76489A PSG + Sanyo VLM5030 speech, `240×224` `ROT0`, **60.61 Hz** | Existing MC6809 & SN76489A; missing **Konami-1 decrypt** + **VLM5030** speech + video |
 | **Punch-Out!!** | `punchout.zip` | Nintendo 1984, Z80 @ 4.00 MHz + Ricoh RP2A03 @ 1.79 MHz sound, RP2A03 APU + Sanyo VLM5030 speech, dual `256×224` `ROT0`, **60.00 Hz** | Existing Z80 & RP2A03 (`suprmrio`); missing **VLM5030** speech + dual-screen host/video |

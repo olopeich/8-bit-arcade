@@ -391,6 +391,16 @@ def _decrypt_kabuki_mitchell(
     return bytes(data), bytes(opcodes)
 
 
+def _decrypt_frogger_sound(raw: bytes) -> bytes:
+    """Frogger sound ROM (0x0000..0x07FF, frogger.608) has data bits D0 and D1 swapped."""
+    out = bytearray(raw)
+    end = min(0x0800, len(out))
+    for i in range(end):
+        b = out[i]
+        out[i] = (b & 0xFC) | ((b & 0x01) << 1) | ((b & 0x02) >> 1)
+    return bytes(out)
+
+
 def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> Dict[str, bytes]:
     """Load and optionally verify all ROM regions for the given GameSpec."""
     rom_path = Path(rom_dir)
@@ -435,6 +445,8 @@ def load_game_roms(spec: GameSpec, rom_dir: str | Path, verify: bool = True) -> 
         )
         regions["maincpu"] = dec_data
         regions["maincpu_opcodes"] = dec_ops
+    elif spec.decrypt == "frogger_sound" and "audiocpu" in regions:
+        regions["audiocpu"] = _decrypt_frogger_sound(regions["audiocpu"])
 
     return regions
 

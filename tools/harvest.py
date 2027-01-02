@@ -272,8 +272,10 @@ def harvest_z80_entries(
             elif ins.op == "JP_IND" and ins.args == (("rr", "HL"),):
                 tbl: Optional[int] = None
                 tbl_de: Optional[int] = None
+                tbl_bc: Optional[int] = None
                 has_add = False
                 has_add_de = False
+                has_add_bc = False
                 max_ent = 128
                 # Walk backwards across the block; if the window is short (e.g. after an
                 # RST block split such as `LD HL, tbl; RST 0x08; RST 0x18; ...; JP (HL)`),
@@ -298,22 +300,56 @@ def harvest_z80_entries(
                 for pi in window:
                     v = _z80_ld16_imm(pi, "HL")
                     v_de = _z80_ld16_imm(pi, "DE")
+                    v_bc = _z80_ld16_imm(pi, "BC")
                     if v is not None:
                         tbl = v
                     elif v_de is not None:
                         tbl_de = v_de
+                    elif v_bc is not None:
+                        tbl_bc = v_bc
                     elif pi.op == "ADD16" or (pi.flow == "rst" and pi.target in rst_add_helpers):
                         has_add = True
                         if pi.op == "ADD16" and pi.args == (("rr", "HL"), ("rr", "DE")):
                             has_add_de = True
+                        elif pi.op == "ADD16" and pi.args == (("rr", "HL"), ("rr", "BC")):
+                            has_add_bc = True
                     else:
                         bnd = _z80_bound_imm(pi)
                         if bnd is not None:
                             max_ent = min(max_ent, bnd)
                 if tbl is None and has_add_de and tbl_de is not None:
                     tbl = tbl_de
+                elif tbl is None and has_add_bc and tbl_bc is not None:
+                    tbl = tbl_bc
                 if tbl is not None and has_add:
-                    scan_table(tbl, f"auto JP (HL) table 0x{tbl:04X} via 0x{src_pc:04X}", max_ent=max_ent, disallow_ext=True)
+                    last_add_idx = max(
+                        (k for k, pi in enumerate(window) if pi.op == "ADD16" or (pi.flow == "rst" and pi.target in rst_add_helpers)),
+                        default=-1,
+                    )
+                    after_add = window[last_add_idx + 1:] if last_add_idx >= 0 else window
+                    has_hl_deref = any(
+                        pi.op == "LD8" and ("ind_rr", "HL") in pi.args
+                        for pi in after_add
+                    )
+                    if not has_hl_deref and in_rom(src_pc + 1) and rom[src_pc + 1] == 0x18:
+                        cur = src_pc + 1
+                        tag = f"auto inline JR table at 0x{cur:04X} via 0x{src_pc:04X}"
+                        for _ in range(max_ent):
+                            if not in_rom(cur) or rom[cur] != 0x18:
+                                break
+                            if cur not in all_entries and quick_clean(cur) and full_clean(cur, disallow_ext=True):
+                                all_entries[cur] = tag
+                                discovered[cur] = tag
+                                added_round.append(cur)
+                            cur += 2
+                        if in_rom(cur) and cur not in all_entries and quick_clean(cur) and full_clean(cur, disallow_ext=True):
+                            all_entries[cur] = tag
+                            discovered[cur] = tag
+                            added_round.append(cur)
+                    elif has_hl_deref:
+                        scan_table(tbl, f"auto JP (HL) table 0x{tbl:04X} via 0x{src_pc:04X}", max_ent=max_ent, disallow_ext=True)
+                    elif not (in_rom(src_pc + 1) and rom[src_pc + 1] in (0x18, 0xC3)):
+                        scan_table(tbl, f"auto JP (HL) table 0x{tbl:04X} via 0x{src_pc:04X}", max_ent=max_ent, disallow_ext=True)
 
         # 3) Calls/jumps/RSTs to helper jump-table dispatchers
         if jt_helpers:
@@ -815,6 +851,7 @@ def _harvest_m6809_mmu_entries(
     *,
     initial_seeds: Iterable[int] | None = None,
     max_rounds: int = 16,
+    decoder=decode_m6809,
 ) -> Dict[int, str]:
     """MMU-aware static jump-table harvester for CUS117 multi-window MC6809 images.
 
@@ -881,6 +918,7 @@ def _harvest_m6809_mmu_entries(
                 extra_entries=[tk],
                 initial_seeds=[tk],
                 include_vectors=False,
+                decoder=decoder,
             )
             clean_cache[tk] = (len(r.illegal_sites) == 0 and len(r.instructions) > 0)
         return clean_cache[tk]
@@ -944,6 +982,7 @@ def _harvest_m6809_mmu_entries(
             rom_img,
             extra_entries=sorted(all_entries.keys()),
             initial_seeds=initial_seeds,
+            decoder=decoder,
         )
 
         # Build code_bytes set, block index, and per-block CUS117 window maps
@@ -1202,6 +1241,7 @@ def harvest_m6809_entries(
             existing_entries,
             initial_seeds=initial_seeds,
             max_rounds=max_rounds,
+            decoder=decoder,
         )
     all_entries: Dict[int, str] = {k: c for k, c in existing_entries.items() if rom_img.is_rom_key(k)}
     discovered: Dict[int, str] = {}
